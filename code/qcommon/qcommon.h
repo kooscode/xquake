@@ -244,8 +244,17 @@ PROTOCOL
 ==============================================================
 */
 
+#ifdef XODK
+/*
+xquake plays with OpenArena 0.8.8, whose protocol 71 is Quake 3's own (68) with a new number: no client challenges.
+That is ioquake3's legacy protocol here, which servers also advertise; ioquake3's newer one, between xquakes, is 72.
+*/
+#define	PROTOCOL_VERSION	72
+#define PROTOCOL_LEGACY_VERSION	71
+#else
 #define	PROTOCOL_VERSION	71
 #define PROTOCOL_LEGACY_VERSION	68
+#endif
 // 1.31 - 67
 
 // maintain a list of compatible protocols for demo playing

@@ -10,10 +10,9 @@ The Quake III Arena engine on the original Xbox: [ioquake3](https://github.com/i
 own hardware and played with a controller. Ported from the ground up on **[XODK](https://github.com/kooscode/xodk)**,
 the Xbox Open Development Kit.
 
-> **Pre-release.** This first release is for testing the game itself: the campaign and skirmishes against bots, the
-> controller and the menus. **Multiplayer is not in it yet:** the game runs its own server inside the title, but it
-> does not reach the network, so the MULTIPLAYER screen finds no games and no one else can join yours. Games between
-> consoles and with PCs on the local network are coming in a later beta.
+> **Pre-release.** This beta is for testing the game: the campaign and skirmishes against bots, the controller, the
+> menus and games on the local network, between consoles and with OpenArena 0.8.8 on a PC. Games over the internet
+> have not been tried.
 
 ## Try it now
 
@@ -48,6 +47,19 @@ Settings and the campaign's progress are saved to the dashboard's saves folder (
 Aim assist slows the look over an enemy and follows them while you move or aim; it never snaps. It is on in games on
 the console itself and only on another server that allows it (`sv_aimAssist`). Options > Controls sets it, the look's
 speeds and curve, the dead zone and a classic button layout.
+
+### Playing on the local network
+
+- **Host:** start a skirmish. It is open to the local network: up to eight players, your bots counted, so leave room
+  for the people who join. Your game shows up as "*name*'S XQUAKE".
+- **Join:** MULTIPLAYER lists the games on the local network, with their arena, players and ping. Pick one, or enter
+  a host's address under JOIN A GAME AT AN ADDRESS.
+- **With PCs:** xquake speaks OpenArena 0.8.8's protocol (71). A console joins an OpenArena 0.8.8 server on a PC when
+  the server runs with `sv_pure 0`, since xquake's data is converted for the Xbox and fails a pure server's file check.
+  OpenArena 0.8.8 on a PC can join a console's game, which is never pure.
+
+Tested on real hardware: an Xbox 1.6 joined an Xbox 1.4's skirmish, and the 1.6 joined OpenArena 0.8.8's dedicated
+server on a Linux PC, at 60 frames a second. A PC joining a console's game has not been tried yet.
 
 ## The menus
 

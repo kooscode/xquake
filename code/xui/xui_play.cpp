@@ -205,7 +205,10 @@ void SkirmishScreen::Start()
 	xe_CvarSetValue("ui_skirmishCapturelimit", static_cast<float>(capturelimit));
 
 	xe_CvarSetValue("g_gametype", static_cast<float>(type));
-	xe_CvarSetValue("sv_maxclients", static_cast<float>(std::clamp(bots + 1, 2, 12)));
+	// room for eight: the player, the bots and anyone on the local network who joins
+	xe_CvarSetValue("sv_maxclients", static_cast<float>(MAX_BOTS + 1));
+	std::string host = CleanName(xe_CvarString("name")) + "'S XQUAKE";
+	xe_CvarSet("sv_hostname", host.c_str());
 	xe_CvarSetValue("fraglimit", static_cast<float>(fraglimit * 5));
 	xe_CvarSetValue("timelimit", static_cast<float>(timelimit * 5));
 	xe_CvarSetValue("capturelimit", static_cast<float>(capturelimit));

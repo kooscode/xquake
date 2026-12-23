@@ -37,10 +37,10 @@ CODE := code
 COMMON_SOURCES := \
     qcommon/cm_load.c qcommon/cm_patch.c qcommon/cm_polylib.c qcommon/cm_test.c qcommon/cm_trace.c qcommon/cmd.c \
     qcommon/common.c qcommon/cvar.c qcommon/files.c qcommon/md4.c qcommon/md5.c qcommon/msg.c qcommon/net_chan.c \
-    qcommon/huffman.c qcommon/q_math.c qcommon/q_shared.c qcommon/unzip.c qcommon/ioapi.c qcommon/vm.c \
+    qcommon/net_ip.c qcommon/huffman.c qcommon/q_math.c qcommon/q_shared.c qcommon/unzip.c qcommon/ioapi.c qcommon/vm.c \
     qcommon/vm_interpreted.c
 
-SYSTEM_SOURCES := sys/con_log.c sys/con_xodk.c sys/sys_main.c sys/sys_xodk.c sys/net_xodk.c
+SYSTEM_SOURCES := sys/con_log.c sys/con_xodk.c sys/sys_main.c sys/sys_xodk.c
 
 SERVER_SOURCES := \
     server/sv_bot.c server/sv_client.c server/sv_ccmds.c server/sv_game.c server/sv_init.c server/sv_main.c \

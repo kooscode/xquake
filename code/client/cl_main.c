@@ -3978,6 +3978,10 @@ void CL_Shutdown(char *finalmsg, qboolean disconnect, qboolean quit)
 
 }
 
+#ifdef XODK
+static int cl_localServersSentAt;	// when the last local network search went out
+#endif
+
 static void CL_SetServerInfo(serverInfo_t *server, const char *info, int ping) {
 	if (server) {
 		if (info) {
@@ -4125,6 +4129,10 @@ void CL_ServerInfoPacket( netadr_t from, msg_t *msg ) {
 	// add this to the list
 	cls.numlocalservers = i+1;
 	CL_InitServerInfo( &cls.localServers[i], &from );
+#ifdef XODK
+	// xquake's menus list what the answer says (the old ones pinged each server again for it)
+	CL_SetServerInfo( &cls.localServers[i], infoString, Sys_Milliseconds() - cl_localServersSentAt );
+#endif
 
 	Q_strncpyz( info, MSG_ReadString( msg ), MAX_INFO_STRING );
 	if (strlen(info)) {
@@ -4335,6 +4343,9 @@ void CL_LocalServers_f( void ) {
 	// reset the list, waiting for response
 	cls.numlocalservers = 0;
 	cls.pingUpdateSource = AS_LOCAL;
+#ifdef XODK
+	cl_localServersSentAt = Sys_Milliseconds();
+#endif
 
 	for (i = 0; i < MAX_OTHER_SERVERS; i++) {
 		qboolean b = cls.localServers[i].visible;
