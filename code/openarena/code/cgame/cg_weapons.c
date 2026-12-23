@@ -2640,6 +2640,58 @@ CG_FireWeapon
 Caused by an EV_FIRE_WEAPON event
 ================
 */
+/*
+================
+CG_Rumble
+
+xquake: the controller's rumble for what happens to the player at this console: low is the heavy left motor, high
+the light right one (0 to 1000 each). Nothing for a player followed as a spectator, or in a demo.
+================
+*/
+void CG_Rumble( int clientNum, int low, int high, int msec ) {
+	if ( clientNum != cg.predictedPlayerState.clientNum || cg.demoPlayback ) {
+		return;
+	}
+	if ( cg.snap && ( cg.snap->ps.pm_flags & PMF_FOLLOW ) ) {
+		return;
+	}
+	trap_Rumble( low, high, msec );
+}
+
+// each weapon's kick when it fires: the heavy motor, the light one, how long
+static const int weaponRumble[ WP_NUM_WEAPONS ][ 3 ] = {
+	{ 0, 0, 0 },			// WP_NONE
+	{ 250, 450, 90 },		// WP_GAUNTLET
+	{ 380, 650, 80 },		// WP_MACHINEGUN
+	{ 850, 650, 190 },		// WP_SHOTGUN
+	{ 450, 300, 140 },		// WP_GRENADE_LAUNCHER
+	{ 700, 400, 220 },		// WP_ROCKET_LAUNCHER
+	{ 0, 0, 0 },			// WP_LIGHTNING: a steady buzz while it fires (CG_RumbleFrame)
+	{ 750, 950, 260 },		// WP_RAILGUN
+	{ 120, 380, 60 },		// WP_PLASMAGUN
+	{ 1000, 800, 450 },		// WP_BFG
+	{ 200, 200, 80 },		// WP_GRAPPLING_HOOK
+	{ 550, 500, 160 },		// WP_NAILGUN
+	{ 450, 300, 140 },		// WP_PROX_LAUNCHER
+	{ 150, 450, 50 },		// WP_CHAINGUN
+};
+
+/*
+================
+CG_RumbleFrame
+
+The lightning gun fires as long as the trigger is held, with one fire event at the start: it buzzes the whole time.
+================
+*/
+void CG_RumbleFrame( void ) {
+	const playerState_t *ps = &cg.predictedPlayerState;
+
+	if ( ps->weapon == WP_LIGHTNING && ( ps->eFlags & EF_FIRING ) && ps->stats[ STAT_HEALTH ] > 0 &&
+		ps->ammo[ WP_LIGHTNING ] != 0 ) {
+		CG_Rumble( ps->clientNum, 160, 380, 60 );
+	}
+}
+
 void CG_FireWeapon( centity_t *cent ) {
 	entityState_t *ent;
 	int				c;
@@ -2661,6 +2713,16 @@ void CG_FireWeapon( centity_t *cent ) {
 	// mark the entity as muzzle flashing, so when it is added it will
 	// append the flash to the weapon model
 	cent->muzzleFlashTime = cg.time;
+
+	// xquake: the kick in the player's hands, twice as heavy with the quad
+	{
+		const int *kick = weaponRumble[ ent->weapon ];
+		int quad = ( ent->powerups & ( 1 << PW_QUAD ) ) ? 2 : 1;
+
+		if ( kick[2] ) {
+			CG_Rumble( ent->number, RUMBLE_MIN( kick[0] * quad, 1000 ), RUMBLE_MIN( kick[1] * quad, 1000 ), kick[2] );
+		}
+	}
 
 	// lightning gun only does this this on initial press
 	if ( ent->weapon == WP_LIGHTNING ) {

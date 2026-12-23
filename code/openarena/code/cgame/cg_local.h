@@ -1882,6 +1882,12 @@ qboolean	trap_getCameraInfo(int time, vec3_t *origin, vec3_t *angles);
 
 qboolean	trap_GetEntityToken( char *buffer, int bufferSize );
 
+// xquake: the controller's rumble (cg_weapons.c)
+#define RUMBLE_MIN( a, b ) ( ( a ) < ( b ) ? ( a ) : ( b ) )
+void		trap_Rumble( int low, int high, int msec );
+void		CG_Rumble( int clientNum, int low, int high, int msec );
+void		CG_RumbleFrame( void );
+
 void	CG_ClearParticles (void);
 void	CG_AddParticles (void);
 void	CG_ParticleSnow (qhandle_t pshader, vec3_t origin, vec3_t origin2, int turb, float range, int snum);

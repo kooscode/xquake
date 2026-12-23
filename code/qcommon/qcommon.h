@@ -1074,6 +1074,7 @@ qboolean UI_usesUniqueCDKey(void);
 //
 void IN_Init( void *windowData );
 void IN_Frame( void );
+void IN_Rumble( int low, int high, int msec );	// the controller's motors, 0 to 1000 each, for msec
 void IN_Shutdown( void );
 void IN_Restart( void );
 

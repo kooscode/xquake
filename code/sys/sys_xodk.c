@@ -294,6 +294,8 @@ const char *Sys_ConsoleDefaults( void )
 		"set j_pitch 0.008\n"
 		"set j_yaw -0.01\n"
 		"set cl_run 1\n"
+		// a wider view than OpenArena's 90 on a television across the room
+		"set cg_fov 110\n"
 		// The console's memory: textures at half size, compressed to DXT1
 		// and DXT5 at load time (16 bits where they cannot be).
 		"set r_picmip 1\n"

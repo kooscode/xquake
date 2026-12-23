@@ -48,6 +48,10 @@ Aim assist slows the look over an enemy and follows them while you move or aim; 
 the console itself and only on another server that allows it (`sv_aimAssist`). Options > Controls sets it, the look's
 speeds and curve, the dead zone and a classic button layout.
 
+The controller rumbles with each weapon's kick as it fires (a light tick for the machine gun, a heavy thump for the
+rocket launcher, a sharp kick for the railgun, a steady buzz while the lightning gun fires), when you are hit (harder
+the more it took), on hard landings and when you die; never in the menus. Options > Controls sets its strength.
+
 ### Playing on the local network
 
 - **Host:** start a skirmish. It is open to the local network: up to eight players, your bots counted, so leave room

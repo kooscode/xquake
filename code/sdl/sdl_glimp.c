@@ -507,6 +507,26 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 			glConfig.vidWidth = desktopMode.w;
 			glConfig.vidHeight = desktopMode.h;
 		}
+#ifdef XODK
+		// The window's size picks the console's video mode, and XODK's "desktop" can be 640 x 480 on a console whose
+		// settings allow 720p: take 720p whenever the AV pack and the settings allow it (r_videoMode names another)
+		if( !r_videoMode->string[0] )
+		{
+			int count = 0;
+			SDL_DisplayMode **modes = SDL_GetFullscreenDisplayModes( display, &count );
+
+			for( i = 0; modes && i < count; i++ )
+			{
+				if( modes[i]->w == 1280 && modes[i]->h == 720 )
+				{
+					glConfig.vidWidth = 1280;
+					glConfig.vidHeight = 720;
+					break;
+				}
+			}
+			SDL_free( modes );
+		}
+#endif
 		else
 		{
 			glConfig.vidWidth = 640;

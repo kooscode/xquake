@@ -96,6 +96,10 @@ void CG_DamageFeedback( int yawByte, int pitchByte, int damage ) {
 	float		dist;
 	float		yaw, pitch;
 
+	// xquake: a hit shakes the controller, harder and longer the more it took
+	CG_Rumble( cg.predictedPlayerState.clientNum, RUMBLE_MIN( 250 + damage * 12, 1000 ), RUMBLE_MIN( 150 + damage * 8, 900 ),
+		RUMBLE_MIN( 120 + damage * 4, 420 ) );
+
 	// show the attacking player's head and name in corner
 	cg.attackerTime = cg.time;
 

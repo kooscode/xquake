@@ -1312,6 +1312,92 @@ static void IN_ProcessEvents( void )
 
 /*
 ===============
+The controller's rumble
+
+The game asks for effects (IN_Rumble, from the cgame); each motor runs at the strongest effect still going, an effect
+at full strength for its first third and fading to nothing over the rest. in_rumble scales it all (0 turns it off).
+Nothing rumbles in the menus, the pause menu included, or with no game running.
+===============
+*/
+#define MAX_RUMBLE_EFFECTS 8
+
+typedef struct {
+	float	low, high;		// 0 to 1
+	int		start, msec;
+} rumbleEffect_t;
+
+static cvar_t			*in_rumble;
+static rumbleEffect_t	rumbleEffects[ MAX_RUMBLE_EFFECTS ];
+static Uint16			rumbleSentLow, rumbleSentHigh;
+static int				rumbleSentAt;
+
+void IN_Rumble( int low, int high, int msec )
+{
+	int i, slot = 0, now = Sys_Milliseconds( ), soonest = INT_MAX;
+
+	if( msec <= 0 )
+		return;
+	// a free slot, or else the one that ends soonest
+	for( i = 0; i < MAX_RUMBLE_EFFECTS; i++ )
+	{
+		int ends = rumbleEffects[ i ].start + rumbleEffects[ i ].msec - now;
+
+		if( ends < soonest )
+		{
+			soonest = ends;
+			slot = i;
+		}
+	}
+	rumbleEffects[ slot ].low = Com_Clamp( 0, 1000, low ) / 1000.0f;
+	rumbleEffects[ slot ].high = Com_Clamp( 0, 1000, high ) / 1000.0f;
+	rumbleEffects[ slot ].start = now;
+	rumbleEffects[ slot ].msec = msec;
+}
+
+static void IN_RumbleFrame( void )
+{
+	int i, now = Sys_Milliseconds( );
+	float low = 0, high = 0, scale;
+	Uint16 sendLow, sendHigh;
+
+	if( !gamepad )
+		return;
+
+	scale = in_rumble ? Com_Clamp( 0, 1, in_rumble->value ) : 1;
+	if( clc.state != CA_ACTIVE || ( Key_GetCatcher( ) & ( KEYCATCH_UI | KEYCATCH_CONSOLE ) ) )
+	{
+		Com_Memset( rumbleEffects, 0, sizeof( rumbleEffects ) );
+		scale = 0;
+	}
+
+	for( i = 0; i < MAX_RUMBLE_EFFECTS; i++ )
+	{
+		const rumbleEffect_t *effect = &rumbleEffects[ i ];
+		int age = now - effect->start;
+		float strength;
+
+		if( age < 0 || age >= effect->msec )
+			continue;
+		strength = age < effect->msec / 3 ? 1.0f : 1.5f * ( 1.0f - (float)age / effect->msec );
+		low = MAX( low, effect->low * strength );
+		high = MAX( high, effect->high * strength );
+	}
+
+	sendLow = (Uint16)( Com_Clamp( 0, 1, low * scale ) * 65535 );
+	sendHigh = (Uint16)( Com_Clamp( 0, 1, high * scale ) * 65535 );
+
+	// a request lasts 100 ms, so a lost update cannot leave a motor running; resent while it rumbles
+	if( sendLow != rumbleSentLow || sendHigh != rumbleSentHigh || ( ( sendLow || sendHigh ) && now - rumbleSentAt > 50 ) )
+	{
+		SDL_RumbleGamepad( gamepad, sendLow, sendHigh, 100 );
+		rumbleSentLow = sendLow;
+		rumbleSentHigh = sendHigh;
+		rumbleSentAt = now;
+	}
+}
+
+/*
+===============
 IN_Frame
 ===============
 */
@@ -1320,6 +1406,7 @@ void IN_Frame( void )
 	qboolean loading;
 
 	IN_JoyMove( );
+	IN_RumbleFrame( );
 
 	// If not DISCONNECTED (main menu) or ACTIVE (in game), we're loading
 	loading = ( clc.state != CA_DISCONNECTED && clc.state != CA_ACTIVE );
@@ -1384,6 +1471,7 @@ void IN_Init( void *windowData )
 	in_nograb = Cvar_Get( "in_nograb", "0", CVAR_ARCHIVE );
 
 	in_joystick = Cvar_Get( "in_joystick", "0", CVAR_ARCHIVE|CVAR_LATCH );
+	in_rumble = Cvar_Get( "in_rumble", "1", CVAR_ARCHIVE );
 	in_joystickThreshold = Cvar_Get( "joy_threshold", "0.15", CVAR_ARCHIVE );
 	in_joystickOuterThreshold = Cvar_Get( "joy_outerThreshold", "0.95", CVAR_ARCHIVE );
 	Cvar_CheckRange( in_joystickOuterThreshold, 0.5f, 1.0f, qfalse );

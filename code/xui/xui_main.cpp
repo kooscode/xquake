@@ -110,9 +110,15 @@ void RegisterCvars()
 	// 1: players' models are loaded as they join (cg_deferPlayers 0). A skirmish adds its bots just after the map, so
 	//    the game's deferring drew every bot in the player's own model until the player died.
 	xe_CvarCreate("ui_settingsVersion", "0", 1);
+	// 2: the field of view is 110 on the console; a config still at OpenArena's 90 moves to it (one chosen stays)
 	if (xe_CvarInteger("ui_settingsVersion") < 1) {
 		xe_CvarSet("cg_deferPlayers", "0");
 		xe_CvarSet("ui_settingsVersion", "1");
+	}
+	if (xe_CvarInteger("ui_settingsVersion") < 2) {
+		if (xe_CvarInteger("cg_fov") == 90)
+			xe_CvarSet("cg_fov", "110");
+		xe_CvarSet("ui_settingsVersion", "2");
 	}
 	// an earlier build kept the game's frame rate limit here while it set com_maxfps to the menus' 30 (which a
 	// saved config kept): put the game's back (the menus' limit is com_maxfpsMenu now)

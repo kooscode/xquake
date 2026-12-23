@@ -854,6 +854,20 @@ SOCKET NET_IPSocket( char *net_interface, int port, int *err ) {
 	}
 
 	// make it broadcast capable
+#ifdef XODK
+	// a gamestate comes as a burst of fragments while the joining console restarts its video for the game's colours:
+	// room for it all, or the fragments past the default buffer are lost and the client waits for a resend
+	{
+		int size = 256 * 1024;
+		socklen_t length = sizeof( size );
+
+		if( setsockopt( newsocket, SOL_SOCKET, SO_RCVBUF, (char *) &size, sizeof( size ) ) == SOCKET_ERROR )
+			Com_Printf( "WARNING: NET_IPSocket: setsockopt SO_RCVBUF: %s\n", NET_ErrorString() );
+		if( getsockopt( newsocket, SOL_SOCKET, SO_RCVBUF, (char *) &size, &length ) != SOCKET_ERROR )
+			Com_Printf( "NET_IPSocket: a %d KB receive buffer\n", size / 1024 );
+	}
+#endif
+
 	if( setsockopt( newsocket, SOL_SOCKET, SO_BROADCAST, (char *) &i, sizeof(i) ) == SOCKET_ERROR ) {
 		Com_Printf( "WARNING: NET_IPSocket: setsockopt SO_BROADCAST: %s\n", NET_ErrorString() );
 	}

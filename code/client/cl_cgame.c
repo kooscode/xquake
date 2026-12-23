@@ -745,6 +745,9 @@ intptr_t CL_CgameSystemCalls( intptr_t *args ) {
 		return re.GetEntityToken( VMA(1), args[2] );
 	case CG_R_INPVS:
 		return re.inPVS( VMA(1), VMA(2) );
+	case CG_XQUAKE_RUMBLE:
+		IN_Rumble( args[1], args[2], args[3] );
+		return 0;
 
 	default:
 	        assert(0);

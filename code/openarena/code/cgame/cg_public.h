@@ -164,6 +164,8 @@ typedef enum {
 	CG_R_INPVS,
 	// 1.32
 	CG_FS_SEEK,
+	// xquake: the controller's rumble, CG_XQUAKE_RUMBLE( low, high, msec ), the motors' strengths from 0 to 1000
+	CG_XQUAKE_RUMBLE,
 
 /*
 	CG_LOADCAMERA,
