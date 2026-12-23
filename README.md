@@ -11,8 +11,9 @@ own hardware and played with a controller. Ported from the ground up on **[XODK]
 the Xbox Open Development Kit.
 
 > **Pre-release.** This first release is for testing the game itself: the campaign and skirmishes against bots, the
-> controller and the menus. **Multiplayer has not been tested at all yet** (the network code is there, and the menus
-> find games on the local network, but no game between consoles or with a PC has been played).
+> controller and the menus. **Multiplayer is not in it yet:** the game runs its own server inside the title, but it
+> does not reach the network, so the MULTIPLAYER screen finds no games and no one else can join yours. Games between
+> consoles and with PCs on the local network are coming in a later beta.
 
 ## Try it now
 
