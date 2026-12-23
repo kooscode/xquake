@@ -1,0 +1,205 @@
+// xui_screens.hpp -- the console menus' screens.
+//
+// Copyright (C) 1999-2005 Id Software, Inc.; this file is part of the Quake III Arena source code, GPL-2 or later.
+
+#pragma once
+
+#include "xui_local.hpp"
+
+namespace xui {
+
+// A question over a screen, answered with A or B (ui::Dialog drawn in the screen's frame).
+struct Question {
+	bool up = false;
+	ui::Dialog dialog;
+	int action = 0;  // what the screen does on yes
+	void Ask(const char *title, const char *detail, int what, ui::DialogKind kind = ui::DialogKind::QUESTION)
+	{
+		dialog = ui::Dialog{};
+		dialog.kind = kind;
+		dialog.title = title;
+		dialog.detail = detail ? detail : "";
+		action = what;
+		up = true;
+	}
+};
+
+// The first screen: the game's modes, the player, the options and leaving.
+class MainScreen : public Screen {
+public:
+	void Enter() override;
+	void Draw() override;
+	void Press(Button button, bool repeat) override;
+
+private:
+	ui::MenuState menu;
+	Question question;
+	std::string error;  // why the last game ended, shown once
+};
+
+// The campaign: tiers of four arenas against the game's bots, unlocked one after another.
+class CampaignScreen : public Screen {
+public:
+	void Enter() override;
+	void Draw() override;
+	void Press(Button button, bool repeat) override;
+	// The arena chosen, for the skill screen
+	const char *Chosen() const { return chosen; }
+
+private:
+	struct Tier {
+		std::string name;
+		std::vector<const char *> arenas;
+		bool locked = false;
+	};
+	std::vector<Tier> tiers;
+	int tier = 0;
+	int arena = 0;
+	ui::TabsState tabsState;
+	const char *chosen = nullptr;
+	Question question;
+};
+
+// The difficulty, and the fight starts.
+class SkillScreen : public Screen {
+public:
+	void Enter() override;
+	void Draw() override;
+	void Press(Button button, bool repeat) override;
+
+private:
+	ui::MenuState menu;
+};
+
+// A game of the player's making against bots: type, arena, bots, limits.
+class SkirmishScreen : public Screen {
+public:
+	void Enter() override;
+	void Draw() override;
+	void Press(Button button, bool repeat) override;
+
+private:
+	void Rebuild();
+	void Start();
+	int gameType = 0;          // into gameTypes
+	int map = 0;               // into arenas
+	int bots = 4;
+	int botSkill = 2;          // 0 to 4
+	int fraglimit = 4;         // fives
+	int timelimit = 2;         // fives of minutes
+	int capturelimit = 8;
+	bool start = false;        // the focus is on START
+	std::vector<GameType> gameTypes;
+	std::vector<const char *> arenas;
+	std::vector<std::string> gameTypeNames;
+	std::vector<std::string> mapNames;
+	std::vector<ui::Field> fields;
+	ui::FormState form;
+};
+
+// Games on the local network, and a game at an address.
+class MultiplayerScreen : public Screen {
+public:
+	void Enter() override;
+	void Draw() override;
+	void Press(Button button, bool repeat) override;
+	bool Typing() const override { return typing; }
+
+private:
+	void Refresh();
+	int refreshedAt = -100000;
+	ui::ListState list;
+	int selected = 0;
+	bool typing = false;
+	ui::KeyboardState keyboard;
+	ui::TextBoxState address;
+};
+
+// The settings, in tabs: controls, game, picture, sound.
+class OptionsScreen : public Screen {
+public:
+	void Enter() override;
+	void Draw() override;
+	void Press(Button button, bool repeat) override;
+	bool Fullscreen() const override;
+
+private:
+	void Read();
+	void Write(int tab, int field);
+	void Build();
+	int tab = 0;
+	ui::TabsState tabs;
+	ui::FormState forms[4];
+	std::vector<ui::Field> fields[4];
+	// controls
+	int layout = 0, lookSpeed = 0, pitchSpeed = 0, curve = 0, aimAssist = 0, deadZone = 0;
+	bool invert = false, turnBoost = true;
+	// game
+	int crosshair = 0, fov = 0;
+	bool showFps = false, drawGun = true, autoSwitch = true, marks = true, icons3d = true, blood = true;
+	// picture
+	bool bloom = true;
+	int bloomIntensity = 0, vignette = 0, brightness = 0;
+	// sound
+	int effects = 0, music = 0, gameMusic = 0;
+	std::vector<std::string> musicTracks;  // the game data's, as paths (gameMusic 2 and on)
+};
+
+// The player: name and model.
+class PlayerScreen : public Screen {
+public:
+	void Enter() override;
+	void Draw() override;
+	void Press(Button button, bool repeat) override;
+	bool Fullscreen() const override;
+	bool Typing() const override { return typing; }
+
+private:
+	void FindModels();
+	std::vector<std::string> models;   // "model/skin"
+	int model = 0;
+	int handicap = 0;
+	int focus = 0;                     // 0 name, 1 model, 2 handicap
+	bool typing = false;
+	ui::KeyboardState keyboard;
+	ui::TextBoxState name;
+	std::string before;                // the name as it was when typing began
+	std::vector<ui::Field> fields;
+	ui::FormState form;
+};
+
+// The pause menu in a game.
+class InGameScreen : public Screen {
+public:
+	void Enter() override;
+	void Draw() override;
+	void Press(Button button, bool repeat) override;
+	bool Fullscreen() const override { return false; }
+
+private:
+	enum Item { RESUME, JOIN, RED, BLUE, SPECTATE, ADD_BOT, OPTIONS, RESTART, LEAVE };
+	std::vector<Item> items;
+	std::vector<std::string> labels;
+	ui::MenuState menu;
+	Question question;
+};
+
+// After a campaign level: the place, the awards, on to the next.
+class PostgameScreen : public Screen {
+public:
+	void Take();  // the "postgame" command's arguments
+	void Enter() override;
+	void Draw() override;
+	void Press(Button button, bool repeat) override;
+
+private:
+	int level = 0;
+	int rank = 0;              // 1 is first
+	int players = 0;
+	bool won = false;
+	int tierDone = -1;
+	std::vector<std::pair<std::string, int>> awards;
+	ui::MenuState menu;
+};
+
+}  // namespace xui
