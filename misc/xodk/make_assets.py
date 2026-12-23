@@ -24,6 +24,7 @@ usage: make_assets.py --compressor PATH/texture_compressor [--jobs N] IN_FOLDER 
 import argparse
 import multiprocessing
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -322,6 +323,81 @@ def make_banner_font(compressor, data, output):
     return placed
 
 
+# The intro's lettering ("MADE WITH", "XODK", "XBOX OPEN DEVELOPMENT KIT"), cut from the banner capitals and enlarged
+# with clean edges, shaded as forged metal (lit from above, a bright rim) so the menus tint it with its heat; and the
+# points of its ink the intro's sparks gather on and burst from (xui_effects.cpp). INTRO_LINES: the text, its capitals'
+# height in the 1024 x 512 picture, its top, and the gap between its letters.
+INTRO = "gfx/xquake/intro.dds"
+INTRO_POINTS = "gfx/xquake/intro.pts"
+INTRO_LINES = [("MADE WITH", 54, 34, 14), ("XODK", 236, 116, 30), ("XBOX OPEN DEVELOPMENT KIT", 42, 404, 10)]
+INTRO_POINT_COUNT = 700
+
+
+def banner_capitals():
+    """xui_look.cpp's BANNER_CAPITALS: (x, y, width) of A to Z in the banner font's picture, 36 texels tall."""
+    source = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "code", "xui", "xui_look.cpp")).read()
+    table = source[source.index("BANNER_CAPITALS[26] = {"):]
+    table = table[:table.index("};")]
+    glyphs = re.findall(r"\{(\d+), (\d+), (\d+)\}", table)
+    if len(glyphs) != 26:
+        raise SystemExit("xui_look.cpp's BANNER_CAPITALS has %d glyphs, not 26" % len(glyphs))
+    return [tuple(int(v) for v in glyph) for glyph in glyphs]
+
+
+def make_intro(compressor, data, output):
+    import random
+    import struct
+    from PIL import ImageChops, ImageFilter
+    banner = picture_from_archives(data, "menu/art/font2_prop.tga").getchannel("A")
+    capitals = banner_capitals()
+    mask = Image.new("L", (1024, 512), 0)
+    for text, height, top, gap in INTRO_LINES:
+        line = Image.new("L", (1024, 512), 0)
+        scale = height / 36
+        letters = []
+        for character in text:
+            if character == " ":
+                letters.append(None)
+                continue
+            gx, gy, gw = capitals[ord(character) - ord("A")]
+            letters.append(banner.crop((gx, gy, gx + gw, gy + 36)).resize((max(1, round(gw * scale)), height), Image.BICUBIC))
+        space = round(height * 0.42)
+        width = sum(space if letter is None else letter.width for letter in letters) + gap * (len(letters) - 1)
+        x = (1024 - width) // 2
+        for letter in letters:
+            if letter is None:
+                x += space + gap
+                continue
+            line.paste(letter, (x, top), letter)
+            x += letter.width + gap
+        # the enlarged letters' soft edges drawn back to a clean one, the more the larger they are (the small lines'
+        # thin strokes would go with the large one's smoothing)
+        sigma = height / 110
+        if sigma > 0.6:
+            line = line.filter(ImageFilter.GaussianBlur(sigma)).point(lambda v: max(0, min(255, round((v - 96) * 4.0))))
+        else:
+            line = line.point(lambda v: max(0, min(255, round((v - 40) * 1.6))))
+        mask = ImageChops.lighter(mask, line)
+    # forged metal: lit from above, a bright rim inside the edge, the middle of the letters darker
+    inner = mask.filter(ImageFilter.GaussianBlur(5))
+    rim = ImageChops.subtract(mask, inner)
+    lit = ImageChops.subtract(mask, ImageChops.offset(mask.filter(ImageFilter.GaussianBlur(1.5)), 0, 5))
+    shade = Image.new("L", mask.size, 150)
+    shade = ImageChops.add(shade, rim.point(lambda v: min(255, v * 2)))
+    shade = ImageChops.add(shade, lit.point(lambda v: min(255, round(v * 0.9))))
+    picture = Image.merge("RGBA", (shade, shade, shade, mask))
+    # the sparks' points: anywhere in the ink
+    ink = [(x, y) for y in range(0, 512, 2) for x in range(0, 1024, 2) if mask.getpixel((x, y)) > 200]
+    chosen = random.Random(1996).sample(ink, INTRO_POINT_COUNT)
+    points = b"".join(struct.pack("<HH", x, y) for x, y in chosen)
+    with tempfile.TemporaryDirectory() as folder:
+        data_bytes = compress(compressor, picture, ["--format", "dxt5"], folder, "intro")
+    with zipfile.ZipFile(os.path.join(output, HUD_ARCHIVE), "a") as archive:
+        archive.writestr(INTRO, data_bytes, zipfile.ZIP_STORED)
+        archive.writestr(INTRO_POINTS, points, zipfile.ZIP_STORED)
+    return picture
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--compressor", required=True, help="XODK's texture_compressor")
@@ -343,6 +419,7 @@ def main():
                   (name, done, kept, os.path.getsize(source) / 1e6, os.path.getsize(target) / 1e6))
     make_number_atlas(arguments.compressor, arguments.output)
     make_logo(arguments.compressor, arguments.output)
+    make_intro(arguments.compressor, arguments.input, arguments.output)
     make_banner_font(arguments.compressor, arguments.input, arguments.output)
 
 

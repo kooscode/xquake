@@ -166,6 +166,8 @@ typedef enum {
 	CG_FS_SEEK,
 	// xquake: the controller's rumble, CG_XQUAKE_RUMBLE( low, high, msec ), the motors' strengths from 0 to 1000
 	CG_XQUAKE_RUMBLE,
+	// xquake: CG_XQUAKE_HINT( hint ), a controller hint the console's menus draw this frame with its button (XQUAKE_HINT_*)
+	CG_XQUAKE_HINT,
 
 /*
 	CG_LOADCAMERA,
@@ -186,6 +188,10 @@ typedef enum {
 	CG_TESTPRINTFLOAT,
 	CG_ACOS
 } cgameImport_t;
+
+// xquake's controller hints (CG_XQUAKE_HINT)
+#define XQUAKE_HINT_JOIN		1	// a spectator in a team game: START opens the menu that joins
+#define XQUAKE_HINT_RESPAWN		2	// dead, ready to come back: the fire button
 
 
 /*

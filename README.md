@@ -67,6 +67,9 @@ server on a Linux PC, at 60 frames a second. A PC joining a console's game has n
 
 ## The menus
 
+The game opens with a short intro, once at each start: sparks forge MADE WITH XODK in hot metal, which overheats and
+bursts in a flash, its embers sinking over the main menu (any button skips it).
+
 <table>
 <tr>
 <td width="50%"><img src="docs/images/menu_main.jpg" alt="The main menu: the xquake logo over two riveted iron frames, the menu at the left, the player and the arena at the right" width="450"><br><sub>The main menu</sub></td>

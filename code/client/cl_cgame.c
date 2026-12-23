@@ -748,6 +748,9 @@ intptr_t CL_CgameSystemCalls( intptr_t *args ) {
 	case CG_XQUAKE_RUMBLE:
 		IN_Rumble( args[1], args[2], args[3] );
 		return 0;
+	case CG_XQUAKE_HINT:
+		XE_SetGameHint( args[1] );
+		return 0;
 
 	default:
 	        assert(0);

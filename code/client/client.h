@@ -367,6 +367,9 @@ extern	vm_t			*cgvm;	// interface to cgame dll or vm
 extern	vm_t			*uivm;	// interface to ui dll or vm
 extern	refexport_t		re;		// interface to refresh .dll
 
+// xquake: a controller hint from the cgame, which the console's menus draw (xui_engine.c)
+void XE_SetGameHint( int hint );
+
 
 //
 // cvars

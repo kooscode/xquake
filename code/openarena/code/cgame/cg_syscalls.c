@@ -448,3 +448,7 @@ qboolean trap_R_inPVS( const vec3_t p1, const vec3_t p2 ) {
 void trap_Rumble( int low, int high, int msec ) {
 	syscall( CG_XQUAKE_RUMBLE, low, high, msec );
 }
+
+void trap_Hint( int hint ) {
+	syscall( CG_XQUAKE_HINT, hint );
+}

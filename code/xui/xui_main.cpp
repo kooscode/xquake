@@ -106,6 +106,8 @@ void RegisterCvars()
 	// not saved: a test that turns it off (ui_menuColours 0) leaves the next start with the menus in 32 bits
 	xe_CvarCreate("ui_menuColours", "32", 0);
 	xe_CvarCreate("ui_openCampaign", "0", 0);
+	xe_CvarCreate("ui_intro", "1", 1);  // the intro when the console starts
+	xe_CvarCreate("ui_introSpeed", "1", 0);
 	// Settings the console's menus change once in a player's saved config (ui_settingsVersion):
 	// 1: players' models are loaded as they join (cg_deferPlayers 0). A skirmish adds its bots just after the map, so
 	//    the game's deferring drew every bot in the player's own model until the player died.
@@ -284,7 +286,13 @@ void UseMenuColours(bool forMenus)
 int startingGameSince = -1;
 // A game ran since the menus last showed themselves whole (their wait says LEAVING THE GAME, not LOADING)
 bool fromGame = false;
+bool gameSeen = false;  // a game has run since the console started
 constexpr int STARTING_GAME_PATIENCE = 20000;
+
+bool GameSeen()
+{
+	return gameSeen;
+}
 
 bool StartingGame()
 {
@@ -363,8 +371,10 @@ void XUI_Refresh(int realtime)
 {
 	menus.realtime = realtime;
 	(void)StartingGame();
-	if (xe_ConnectionState() == XE_CA_ACTIVE)
+	if (xe_ConnectionState() == XE_CA_ACTIVE) {
 		fromGame = true;
+		gameSeen = true;
+	}
 	// held directions repeat
 	for (int b = 0; b <= XUI_BUTTON_RIGHT_THUMB; b++) {
 		Held &h = held[b];
@@ -454,6 +464,27 @@ void XUI_DrawConnectScreen(int overlay)
 	menus.connectScreen = overlay ? 2 : 1;
 }
 
+// The game's controller hints, in place of the PC's "press ESC" and "click FIRE": the button and what it does, as the
+// menus' legends show them, low in the middle of the screen
+static void DrawGameHint(int hint)
+{
+	ui::Hint shown;
+	if (hint == XE_HINT_JOIN) {
+		shown = ui::Hint{ui::GamepadGlyph(Button::START), "JOIN THE GAME"};
+	} else {
+		int fire = xe_ButtonForCommand("+attack");
+		if (fire < 0)
+			return;
+		shown = ui::Hint{ui::GamepadGlyph(ToGamepad(static_cast<xuiButton_t>(fire))), "RESPAWN"};
+	}
+	ui::Rect screen = ui::GetScreenArea();
+	float width = ui::MeasureHints({shown});
+	float y = screen.h * 0.64f;
+	ui::Rect back{screen.w / 2 - width / 2 - 18, y - 8, width + 36, 34};
+	ui::FillDown(back, ui::MakeColour(0x000000, 0.55f), ui::MakeColour(0x000000, 0.55f));
+	ui::DrawHints(screen.w / 2 - width / 2, y, {shown});
+}
+
 void XUI_DrawOverlay(void)
 {
 	if (!menus.open)
@@ -461,10 +492,13 @@ void XUI_DrawOverlay(void)
 	int connect = menus.connectScreen;
 	menus.connectScreen = 0;
 	bool screenUp = menus.active && !menus.stack.empty();
-	if (!connect && !screenUp)
+	int hint = connect || screenUp ? 0 : xe_GameHint();
+	if (!connect && !screenUp && !hint)
 		return;
 
 	ui::BeginFrame();
+	if (hint)
+		DrawGameHint(hint);
 	if (connect && !screenUp)
 		DrawConnectScreen(connect == 2);
 	if (screenUp) {
@@ -493,7 +527,7 @@ void XUI_DrawOverlay(void)
 		}
 		screen.Draw();
 		// the backdrop's smoke and embers drift on over the screens away from a game
-		if (screen.Fullscreen())
+		if (screen.Fullscreen() && !IntroFillsScreen())
 			DrawForegroundAir();
 	}
 	ui::EndFrame();

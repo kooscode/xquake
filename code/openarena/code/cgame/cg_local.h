@@ -1885,6 +1885,7 @@ qboolean	trap_GetEntityToken( char *buffer, int bufferSize );
 // xquake: the controller's rumble (cg_weapons.c)
 #define RUMBLE_MIN( a, b ) ( ( a ) < ( b ) ? ( a ) : ( b ) )
 void		trap_Rumble( int low, int high, int msec );
+void		trap_Hint( int hint );	// xquake: a controller hint, drawn with its button by the console's menus
 void		CG_Rumble( int clientNum, int low, int high, int msec );
 void		CG_RumbleFrame( void );
 

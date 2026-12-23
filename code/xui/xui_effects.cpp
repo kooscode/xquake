@@ -107,6 +107,17 @@ struct Batch {
 		for (int i : {0, 1, 2, 0, 2, 3})
 			indexes.push_back(base + i);
 	}
+	// An upright rectangle showing part of the texture
+	void Rect(float x, float y, float w, float h, ui::Colour colour, float u0, float v0, float u1, float v1)
+	{
+		int base = static_cast<int>(vertices.size());
+		vertices.push_back({{x, y}, colour, {u0, v0}});
+		vertices.push_back({{x + w, y}, colour, {u1, v0}});
+		vertices.push_back({{x + w, y + h}, colour, {u1, v1}});
+		vertices.push_back({{x, y + h}, colour, {u0, v1}});
+		for (int i : {0, 1, 2, 0, 2, 3})
+			indexes.push_back(base + i);
+	}
 	void Draw(const canvas::Texture *texture, ui::Blend blend)
 	{
 		if (!indexes.empty())
@@ -510,6 +521,263 @@ void DrawPlate(const ui::Rect &r, bool lit, float lava, bool glow, bool washed)
 	// a rivet at each end
 	DrawRivet(r.x + r.h * 0.55f, r.y + r.h * 0.5f, 3.2f);
 	DrawRivet(r.x + r.w - r.h * 0.55f, r.y + r.h * 0.5f, 3.2f);
+}
+
+// --- The intro
+//
+// Once, when the console's menus first come up: sparks spiral in out of the dark and forge "MADE WITH", "XODK" and "XBOX
+// OPEN DEVELOPMENT KIT" (gfx/xquake/intro.dds, the banner capitals as forged metal, and intro.pts, points of their ink:
+// make_assets.py). The letters arrive white-hot and cool to molten iron while fire rises under them; then, in one
+// motion, a rush of sound as they overheat and the screen shakes harder and harder, and they burst in a flash that
+// whites the screen out, and as it clears the
+// main menu is there behind the burst's embers and ash, which sink and go out. Any button skips it.
+
+namespace {
+
+constexpr float INTRO_GATHER[3][2] = {{0.5f, 1.9f}, {1.3f, 3.3f}, {3.0f, 4.2f}};  // each line's sparks: set out, settled
+constexpr float INTRO_PACE = 1.25f;      // how fast the script below is played: its 9.7 seconds in 7.8
+constexpr float INTRO_BLOW = 3.3f;       // XODK has landed: the fire starts to rise
+constexpr float INTRO_HEAT = 4.9f;       // the letters start to overheat: the rush of sound and the shaking, into the burst
+constexpr float INTRO_BURST = 6.4f;
+constexpr float INTRO_END = 9.7f;        // the last embers and ash are out
+// each line's rows of the picture (of 512), and its colour once cooled
+constexpr float INTRO_ROWS[3][2] = {{20, 104}, {104, 368}, {390, 462}};
+constexpr float INTRO_COOLED[3][3] = {{0.86f, 0.62f, 0.42f}, {1.0f, 0.40f, 0.07f}, {0.80f, 0.36f, 0.16f}};
+
+struct IntroPoint {
+	float x, y;  // in the picture, 0 to 1
+	int line;
+};
+
+canvas::Texture *introPicture = nullptr;
+std::vector<IntroPoint> introPoints;
+float introStart = -1;       // ui::GetTime() at its first frame; below 0 when it is not playing
+bool introBlowPlayed = false, introBurstPlayed = false;
+
+float Smooth(float x)
+{
+	x = std::clamp(x, 0.0f, 1.0f);
+	return x * x * (3 - 2 * x);
+}
+
+ui::Point Turn(float dx, float dy, float angle)
+{
+	float c = std::cos(angle), s = std::sin(angle);
+	return ui::Point{dx * c - dy * s, dx * s + dy * c};
+}
+
+void EndIntro()
+{
+	introStart = -1;
+	if (introPicture)
+		canvas::DestroyTexture(introPicture);
+	introPicture = nullptr;
+	introPoints.clear();
+	introPoints.shrink_to_fit();
+}
+
+}  // namespace
+
+void StartIntro()
+{
+	EndIntro();
+	introPicture = LoadPicture("gfx/xquake/intro.dds");
+	int length = 0;
+	void *data = xe_ReadFile("gfx/xquake/intro.pts", &length);
+	if (data) {
+		const uint8_t *bytes = static_cast<const uint8_t *>(data);
+		for (int n = 0; n + 4 <= length; n += 4) {
+			float x = static_cast<float>(bytes[n] | bytes[n + 1] << 8), y = static_cast<float>(bytes[n + 2] | bytes[n + 3] << 8);
+			introPoints.push_back(IntroPoint{x / 1024, y / 512, y < INTRO_ROWS[1][0] ? 0 : y < INTRO_ROWS[1][1] ? 1 : 2});
+		}
+		xe_FreeFile(data);
+	}
+	if (!introPicture || introPoints.empty() || !dot) {
+		EndIntro();
+		return;
+	}
+	introStart = ui::GetTime();
+	introBlowPlayed = introBurstPlayed = false;
+}
+
+bool IntroPlaying()
+{
+	return introStart >= 0;
+}
+
+void SkipIntro()
+{
+	EndIntro();
+}
+
+bool IntroFillsScreen()
+{
+	if (introStart < 0)
+		return false;
+	float speed = xe_CvarValue("ui_introSpeed");
+	return (ui::GetTime() - introStart) * INTRO_PACE * (speed > 0 ? speed : 1) < INTRO_BURST + 0.7f;
+}
+
+void DrawIntro()
+{
+	if (introStart < 0)
+		return;
+	// (ui_introSpeed slows it for looking at it: 0.1 plays it ten times slower)
+	float speed = xe_CvarValue("ui_introSpeed");
+	float t = (ui::GetTime() - introStart) * INTRO_PACE * (speed > 0 ? speed : 1);
+	if (t >= INTRO_END || !introPicture || !dot) {
+		EndIntro();
+		return;
+	}
+	ui::Rect screen = ui::GetScreenArea();
+	ui::Point centre{screen.w / 2, screen.h / 2};
+	float burst = t - INTRO_BURST;  // seconds since the letters burst (below 0 before)
+
+	// the dark over the menu, lifting once the letters have burst
+	float dark = 1 - Smooth(burst / 1.3f);  // behind the burst's flash, the menu is there when it clears
+	if (dark > 0)
+		ui::FillDown(screen, ui::MakeColour(0x000000, dark), ui::MakeColour(0x060202, dark));
+
+	// the air and, once XODK has landed, the fire under the letters; they stay as the menu's own when the dark lifts
+	if (burst < 0) {
+		DrawEmbersAndAsh(Smooth(t / 1.5f));
+		DrawFireCurtain(0.9f * Smooth((t - INTRO_BLOW) / 1.4f));
+	}
+
+	if (t >= INTRO_HEAT && !introBlowPlayed) {
+		introBlowPlayed = true;
+		xe_PlaySound("sound/items/quaddamage.wav");
+	}
+	if (burst >= 0 && !introBurstPlayed) {
+		introBurstPlayed = true;
+		xe_PlaySound("sound/items/kam_explode.wav");
+		xe_PlaySound("sound/weapons/rocket/rocklx1a.wav");
+	}
+
+	// the screen shakes more and more as the letters overheat, in one motion into the burst
+	float heating = std::clamp((t - INTRO_HEAT) / (INTRO_BURST - INTRO_HEAT), 0.0f, 1.0f);
+	float shake = burst < 0 ? 9 * heating * heating : 11 * std::exp(-burst * 6);
+	ui::Point shaken{shake * std::sin(t * 71), shake * std::cos(t * 93)};
+
+	// the picture on the screen
+	float pictureW = std::min(screen.w * 0.84f, 720.0f), pictureH = pictureW / 2;
+	float pictureX = centre.x - pictureW / 2 + shaken.x, pictureY = centre.y - pictureH / 2 + shaken.y;
+	float overheat = burst < 0 ? Smooth((t - INTRO_HEAT) / (INTRO_BURST - INTRO_HEAT)) : 1;
+
+	// the letters: each line appears as its sparks settle, white-hot, and cools; XODK stays molten and breathes
+	if (burst < 0.2f) {
+		float gone = burst > 0 ? burst / 0.2f : 0;  // bursting: thrown outward as they go
+		for (int line = 0; line < 3; line++) {
+			float formed = Smooth((t - INTRO_GATHER[line][0] - 0.55f) / (INTRO_GATHER[line][1] - INTRO_GATHER[line][0] - 0.45f));
+			if (formed <= 0)
+				continue;
+			float hot = std::max(1 - Smooth((t - INTRO_GATHER[line][1]) / 1.3f), overheat);
+			float breath = line == 1 ? 0.88f + 0.12f * std::sin(t * 5.2f) : 1;
+			ui::Colour colour{(INTRO_COOLED[line][0] + (1.0f - INTRO_COOLED[line][0]) * hot) * breath,
+			                  (INTRO_COOLED[line][1] + (0.96f - INTRO_COOLED[line][1]) * hot) * breath,
+			                  (INTRO_COOLED[line][2] + (0.82f - INTRO_COOLED[line][2]) * hot) * breath, formed * (1 - gone)};
+			float v0 = INTRO_ROWS[line][0] / 512, v1 = INTRO_ROWS[line][1] / 512;
+			float grow = 1 + 0.5f * gone;
+			float w = pictureW * grow, h = pictureH * (v1 - v0) * grow;
+			float x = centre.x + shaken.x - w / 2, y = centre.y + shaken.y + (pictureY + pictureH * v0 - centre.y - shaken.y) * grow;
+			// its heat round it: the line again, larger and faint, added
+			float halo = (line == 1 ? 0.16f : 0.08f) * formed * (1 - gone) * (0.6f + 0.4f * hot + overheat);
+			for (float spread : {7.0f, 3.5f})
+				batch.Rect(x - spread, y - spread, w + 2 * spread, h + 2 * spread, ui::Colour{1, 0.36f + 0.4f * overheat, 0.08f + 0.5f * overheat, halo},
+				           0, v0, 1, v1);
+			batch.Draw(introPicture, ui::Blend::ADD);
+			batch.Rect(x, y, w, h, colour, 0, v0, 1, v1);
+			batch.Draw(introPicture, ui::Blend::BLEND);
+		}
+	}
+
+	// the sparks: spiralling in to the letters, glinting on them, then thrown out by the burst and drawn to the menu
+	int count = static_cast<int>(introPoints.size());
+	for (int i = 0; i < count; i++) {
+		const IntroPoint &point = introPoints[i];
+		ui::Point on{pictureX + point.x * pictureW, pictureY + point.y * pictureH};
+		bool ash = i % 10 < 3;
+		if (burst < 0) {
+			const float *window = INTRO_GATHER[point.line];
+			float setOut = window[0] + (window[1] - window[0] - 0.75f) * Random(i, 1);
+			float flight = 0.55f + 0.2f * Random(i, 2);
+			float p = (t - setOut) / flight;
+			if (p <= 0)
+				continue;
+			if (p >= 1) {
+				// settled: a glint on the metal, more as it overheats
+				float glint = 0.5f + 0.5f * std::sin(t * (3 + 5 * Random(i, 3)) + 6.28f * Random(i, 4));
+				float strength = 0.12f + 0.3f * glint * glint + 0.6f * overheat;
+				batch.Quad(on.x, on.y, 1.0f + 1.6f * overheat, 0, ui::Colour{1, 0.8f, 0.5f, strength});
+				continue;
+			}
+			// from far off on every side, turning as it comes; three of it for its streak
+			float angle = 6.28f * Random(i, 5), far = 430 + 220 * Random(i, 6);
+			float fromX = centre.x + std::cos(angle) * far - on.x, fromY = centre.y + std::sin(angle) * far * 0.62f - on.y;
+			float turn = (Random(i, 7) < 0.5f ? 2.6f : -2.6f);
+			for (int trail = 0; trail < 3; trail++) {
+				float e = std::clamp(p - trail * 0.035f, 0.0f, 1.0f);
+				float left = (1 - e) * (1 - e) * (1 - e);
+				ui::Point offset = Turn(fromX * left, fromY * left, turn * left);
+				float alpha = (1 - trail * 0.3f) * std::min(1.0f, p * 6);
+				batch.Quad(on.x + offset.x, on.y + offset.y, 7 - trail * 1.5f, 0, ui::Colour{1, 0.4f, 0.08f, 0.35f * alpha});
+				batch.Quad(on.x + offset.x, on.y + offset.y, 2.2f - trail * 0.4f, 0, ui::Colour{1, 0.9f, 0.66f, alpha});
+			}
+			continue;
+		}
+		// thrown out from the middle of the letters, slowing in the air, then sinking and going out as the menu shows
+		if (i % 2)
+			continue;  // half of the sparks are enough in the air
+		if (i % 10 < 3 && burst > 0.25f)
+			continue;  // these are the ash, drawn after the embers, blended
+		float dx = on.x - centre.x + 60 * (Random(i, 8) - 0.5f), dy = on.y - centre.y + 60 * (Random(i, 9) - 0.5f);
+		float length = std::max(1.0f, std::sqrt(dx * dx + dy * dy));
+		float speed = 260 + 620 * Random(i, 10);
+		float travelled = speed * (1 - std::exp(-2.6f * burst)) / 2.6f;
+		float x = on.x + dx / length * travelled + 16 * std::sin(burst * (1.2f + 1.6f * Random(i, 11)) + i);
+		float y = on.y + dy / length * travelled * 0.8f + (14 + 22 * Random(i, 12)) * burst * burst;
+		// white from the burst, then ember orange, each going out in its own time
+		float white = std::exp(-burst * 3.0f);
+		float life = 1 - Smooth((burst - 0.9f - 1.2f * Random(i, 13)) / 1.1f);
+		if (life <= 0)
+			continue;
+		float flicker = 0.7f + 0.3f * std::sin(t * (6 + 9 * Random(i, 3)) + 6.28f * Random(i, 4));
+		float size = (1.5f + 2.2f * Random(i, 18)) * (1 + 1.5f * white);
+		batch.Quad(x, y, size * 3.6f, 0, ui::Colour{1, 0.38f + 0.3f * white, 0.08f + 0.4f * white, 0.36f * flicker * life});
+		batch.Quad(x, y, size, 0, ui::Colour{1, 0.8f + 0.2f * white, 0.5f + 0.5f * white, flicker * life});
+	}
+	batch.Draw(dot, ui::Blend::ADD);
+
+	// the ash of the burst: grey flakes tumbling out with the embers and sinking
+	if (burst > 0.25f) {
+		for (int i = 0; i < count; i += 10) {
+			for (int k = 0; k < 3; k++) {
+				int id = i + k;
+				if (id >= count)
+					break;
+				const IntroPoint &point = introPoints[id];
+				float dx = point.x - 0.5f + 0.2f * (Random(id, 8) - 0.5f), dy = (point.y - 0.5f) * 0.5f + 0.2f * (Random(id, 9) - 0.5f);
+				float length = std::max(0.05f, std::sqrt(dx * dx + dy * dy));
+				float travelled = (200 + 420 * Random(id, 10)) * (1 - std::exp(-1.8f * burst)) / 1.8f;
+				float fade = (1 - Smooth((burst - 1.5f) / 1.5f)) * Smooth((burst - 0.25f) / 0.3f);
+				batch.Quad(centre.x + dx / length * travelled, centre.y + dy / length * travelled * 0.8f + 34 * burst * burst,
+				           1.6f + 2.2f * Random(id, 18), burst * (2 + 4 * Random(id, 3)), ui::Colour{0.5f, 0.47f, 0.45f, 0.5f * fade});
+			}
+		}
+		batch.Draw(dot, ui::Blend::BLEND);
+	}
+
+	// the light: a glow growing as the letters overheat, then the burst's, the whole screen white for a moment and
+	// falling away through orange
+	float light = burst >= 0 ? (burst < 0.1f ? 1.0f : std::exp(-(burst - 0.1f) * 3.2f)) : 0.22f * heating * heating;
+	if (light > 0.01f) {
+		float whiteness = burst >= 0 ? (burst < 0.1f ? 1.0f : std::exp(-(burst - 0.1f) * 4.5f)) : 0;
+		ui::Colour colour{1, 0.55f + 0.45f * whiteness, 0.2f + 0.8f * whiteness, std::min(light, 1.0f)};
+		// (added twice at its height: once leaves the dark parts of the screen short of white)
+		if (whiteness > 0.5f)
+			ui::FillDown(screen, colour, colour, ui::Blend::ADD);
+		ui::FillDown(screen, colour, colour, ui::Blend::ADD);
+	}
 }
 
 }  // namespace xui

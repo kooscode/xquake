@@ -92,6 +92,13 @@ void MainScreen::Enter()
 
 void MainScreen::Draw()
 {
+	// the intro once, when the menus first come up after the console starts (not after a game, nor over a notice)
+	static bool introTried = false;
+	if (!introTried) {
+		introTried = true;
+		if (!GameSeen() && !question.up && xe_CvarInteger("ui_intro"))
+			StartIntro();
+	}
 	DrawBackdrop();
 	ui::Rect screen = ui::GetScreenArea();
 
@@ -113,6 +120,7 @@ void MainScreen::Draw()
 		float logoTop = crescentBottom - 0.62f * logoTall;
 		DrawCentredLogo(screen.w / 2, logoTop - size * 50 / 512, size);
 	}
+
 	ui::DrawMenu(ui::Inset(left, 26), {"CAMPAIGN", "SKIRMISH", "MULTIPLAYER", "PLAYER", "OPTIONS", "QUIT"}, menu, 30);
 
 	ui::Rect inside = ui::Inset(right, 26);
@@ -182,10 +190,17 @@ void MainScreen::Draw()
 	if (question.up)
 		ui::DrawDialog(ui::GetScreenArea(), question.dialog);
 	DrawLegend({HintA("SELECT")});
+	if (IntroPlaying())
+		DrawIntro();
 }
 
 void MainScreen::Press(Button button, bool repeat)
 {
+	if (IntroPlaying()) {
+		if (!repeat)
+			SkipIntro();
+		return;
+	}
 	if (question.up) {
 		ui::DialogAnswer answer = ui::PressDialog(question.dialog, button);
 		if (answer == ui::DialogAnswer::NONE)

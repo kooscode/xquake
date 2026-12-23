@@ -23,6 +23,14 @@ void DrawSmokeBanks(float strength, bool front = false);
 void DrawFireCurtain(float strength);
 void DrawEmbersAndAsh(float strength, bool front = false);
 
+// The intro, once when the menus first come up: "MADE WITH XODK" forged from sparks, bursting in a flash, its embers
+// and ash sinking over the main menu. Drawn over the main menu's own frame.
+void StartIntro();
+bool IntroPlaying();
+void SkipIntro();
+bool IntroFillsScreen();  // up to the end of its burst's flash: nothing of the menu's is to be drawn over it
+void DrawIntro();
+
 // A riveted iron frame with cut corners round r, border thick, its inside recessed
 void DrawFrame(const ui::Rect &r, float border = 14);
 // A plain dark iron frame with cut corners, no rivets or glow (panels inside screens)

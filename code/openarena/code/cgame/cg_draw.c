@@ -2772,7 +2772,8 @@ static void CG_DrawSpectator(void) {
 		CG_DrawBigString(320 - 15 * 8, 460, "waiting to play", 1.0F);
 	}
 	else if ( cgs.gametype >= GT_TEAM && cgs.ffa_gt!=1) {
-		CG_DrawBigString(320 - 39 * 8, 460, "press ESC and use the JOIN menu to play", 1.0F);
+		// xquake: "press START to join", drawn with the button by the console's menus (the PC's said ESC and the JOIN menu)
+		trap_Hint( XQUAKE_HINT_JOIN );
 	}
 }
 
@@ -2919,9 +2920,8 @@ static qboolean CG_DrawScoreboard( void ) {
                 w = CG_DrawStrlen( s ) * SMALLCHAR_WIDTH;
                 CG_DrawSmallStringColor(320-w/2,400, s, colorYellow);
             } else {
-                s = va("Click FIRE to respawn");
-                w = CG_DrawStrlen( s ) * SMALLCHAR_WIDTH;
-                CG_DrawSmallStringColor(320-w/2,400, "Click FIRE to respawn", colorGreen);
+                // xquake: the fire button's hint, drawn with the button by the console's menus (the PC's said "Click FIRE")
+                trap_Hint( XQUAKE_HINT_RESPAWN );
             }
         }
 	return CG_DrawOldScoreboard();

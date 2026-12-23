@@ -93,6 +93,7 @@ void DrawBackdrop();
 void DrawForegroundAir();
 // A picture of the game data (a DDS), kept compressed on the GPU; null when missing
 canvas::Texture *LoadPicture(const std::string &path);
+bool GameSeen();  // a game has run since the console started
 // Text with spacing more units between its letters, in the banner capitals (banner) or the text font; returns its width
 float DrawSpacedText(float x, float y, std::string_view text, ui::Colour colour, float spacing, bool banner);
 float MeasureSpacedText(std::string_view text, float spacing, bool banner);

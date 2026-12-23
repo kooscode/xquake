@@ -1563,10 +1563,32 @@ static qboolean NET_GetCvars( void ) {
 NET_Config
 ====================
 */
+#ifdef XODK
+/*
+The console's network takes seconds to start (up to 10 waiting for DHCP's address): it starts on a thread of its own
+while the title comes up, and the sockets are opened when it has (NET_Sleep, each frame). 0: not begun, 1: starting,
+2: started or failed, the sockets still to open, 3: done.
+*/
+#include <SDL3/SDL.h>
+static SDL_AtomicInt xodkNetworkStart;
+
+static int SDLCALL NET_StartConsoleNetwork( void *unused ) {
+	(void)unused;
+	xodk_network_initialize( NULL );
+	SDL_SetAtomicInt( &xodkNetworkStart, 2 );
+	return 0;
+}
+#endif
+
 void NET_Config( qboolean enableNetworking ) {
 	qboolean	modified;
 	qboolean	stop;
 	qboolean	start;
+
+#ifdef XODK
+	if( enableNetworking && SDL_GetAtomicInt( &xodkNetworkStart ) == 1 )
+		return;	// still starting: NET_Sleep opens the sockets when it has
+#endif
 
 	// get any latched changes to cvars
 	modified = NET_GetCvars();
@@ -1658,7 +1680,22 @@ void NET_Init( void ) {
 	Com_Printf( "Winsock Initialized\n" );
 #endif
 
+#ifdef XODK
+	{
+		SDL_Thread *thread;
+
+		SDL_SetAtomicInt( &xodkNetworkStart, 1 );
+		thread = SDL_CreateThread( NET_StartConsoleNetwork, "network start", NULL );
+		if( thread )
+			SDL_DetachThread( thread );
+		else {
+			SDL_SetAtomicInt( &xodkNetworkStart, 3 );
+			NET_Config( qtrue );
+		}
+	}
+#else
 	NET_Config( qtrue );
+#endif
 	
 	Cmd_AddCommand ("net_restart", NET_Restart_f);
 }
@@ -1732,6 +1769,12 @@ void NET_Sleep(int msec)
 	fd_set fdr;
 	int retval;
 	SOCKET highestfd = INVALID_SOCKET;
+
+#ifdef XODK
+	// the console's network has started (or failed to) on its thread: open the sockets
+	if( SDL_CompareAndSwapAtomicInt( &xodkNetworkStart, 2, 3 ) )
+		NET_Config( qtrue );
+#endif
 
 	if(msec < 0)
 		msec = 0;

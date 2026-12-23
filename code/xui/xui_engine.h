@@ -121,6 +121,11 @@ const char *xe_ErrorMessage( void );			// com_errorMessage: why the last game en
 const char *xe_InfoValue( const char *info, const char *key );	// a static buffer of the engine's
 int xe_ClientNum( void );						// the client the view follows (a spectator's is another's)
 int xe_OwnClientNum( void );					// the player's own client in the game
+// The controller hint the cgame asks for this frame (XE_HINT_*, as cg_public.h's XQUAKE_HINT_*), 0 for none
+#define XE_HINT_JOIN		1
+#define XE_HINT_RESPAWN		2
+int xe_GameHint( void );
+int xe_ButtonForCommand( const char *command );	// the pad button bound to command (an xuiButton_t), -1 for none
 int xe_ServerRunning( void );					// this console runs the game's server
 
 // Games on the local network, as the last "localservers" found them

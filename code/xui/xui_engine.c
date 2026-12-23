@@ -288,6 +288,34 @@ int xe_OwnClientNum( void ) {
 	return clc.clientNum;
 }
 
+// The cgame's controller hint: asked for each frame it applies, so one not asked for in the last quarter second is over
+static int gameHint, gameHintAt;
+
+void XE_SetGameHint( int hint ) {
+	gameHint = hint;
+	gameHintAt = cls.realtime;
+}
+
+int xe_GameHint( void ) {
+	return clc.state == CA_ACTIVE && cls.realtime - gameHintAt < 250 ? gameHint : 0;
+}
+
+int xe_ButtonForCommand( const char *command ) {
+	int key;
+
+	for ( key = K_PAD0_A; key <= K_PAD0_RIGHTTRIGGER; key++ ) {
+		const char *binding = Key_GetBinding( key );
+
+		if ( key >= K_PAD0_LEFTSTICK_LEFT && key <= K_PAD0_RIGHTSTICK_DOWN ) {
+			continue;	// the sticks' directions move and look
+		}
+		if ( binding && !Q_stricmp( binding, command ) ) {
+			return XUI_ButtonForKey( key );
+		}
+	}
+	return -1;
+}
+
 int xe_ServerRunning( void ) {
 	return com_sv_running && com_sv_running->integer;
 }
