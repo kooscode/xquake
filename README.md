@@ -6,8 +6,7 @@
 </p>
 
 The Quake III Arena engine on the original Xbox: [ioquake3](https://github.com/ioquake/ioq3) with
-[OpenArena](https://openarena.ws)'s game and data, at 1280 x 720 and up to 60 frames a second, drawn with the NV2A's
-own hardware and played with a controller. Ported from the ground up on **[XODK](https://github.com/kooscode/xodk)**,
+[OpenArena](https://openarena.ws)'s game and data at up to 720p/60FPS. Ported from the ground up on **[XODK](https://github.com/kooscode/xodk)**,
 the Xbox Open Development Kit.
 
 > **Pre-release.** This beta is for testing the game: the campaign and skirmishes against bots, the controller, the
@@ -66,10 +65,6 @@ Tested on real hardware: an Xbox 1.6 joined an Xbox 1.4's skirmish, and the 1.6 
 server on a Linux PC, at 60 frames a second. A PC joining a console's game has not been tried yet.
 
 ## The menus
-
-The game opens with a short intro, once at each start: sparks forge MADE WITH XODK in hot metal, which overheats and
-bursts in a flash, its embers sinking over the main menu (any button skips it).
-
 <table>
 <tr>
 <td width="50%"><img src="docs/images/menu_main.jpg" alt="The main menu: the xquake logo over two riveted iron frames, the menu at the left, the player and the arena at the right" width="450"><br><sub>The main menu</sub></td>
