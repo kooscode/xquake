@@ -16,7 +16,7 @@ the Xbox Open Development Kit.
 
 ## Try it now
 
-Download `xquake_v0.0.1-BETA.zip` from [Releases](https://github.com/kooscode/xquake/releases). It holds an `xquake`
+Download `xquake_v0.0.1-BETA2.zip` from [Releases](https://github.com/kooscode/xquake/releases). It holds an `xquake`
 folder with the game as a disc image (`xquake.iso`, its data included), the ISO launcher (`default.xbe`, which is not
 the game itself) and a `README.txt`.
 
