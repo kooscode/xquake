@@ -1159,6 +1159,7 @@ const char *Sys_ConsoleDefaults( void );
 const char *Sys_PadLayout( const char *name );
 // Prints the console's memory: its total and what is still free
 void Sys_PrintMemory( const char *when );
+void Sys_TrimMemory( void );
 int Sys_FreeMemoryKB( void );
 int Sys_FreeTextureMemoryKB( void );
 void Com_Meminfo_f( void );

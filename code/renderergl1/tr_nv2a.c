@@ -2648,6 +2648,13 @@ void NV2A_Init( void ) {
 		int	height = glConfig.vidHeight;
 
 		nv2a.sceneBits = r_sceneBits->integer == 16 ? 16 : 32;
+		// The scene is never deeper than the window: a 16-bit window where a 32-bit one was asked for (r_colorbits)
+		// is what the console had memory for, and a 32-bit scene target over it (7 MB at 720p) took what was left,
+		// the menus' fonts and pictures then finding none.
+		if ( nv2a.sceneBits == 32 && glConfig.colorBits == 16 ) {
+			ri.Printf( PRINT_ALL, "NV2A: a 16-bit window: the scene is drawn in it, in 16 bits\n" );
+			nv2a.sceneBits = 16;
+		}
 		// With r_backBufferScene (a window of the scene's colour depth that is not multisampled, made with the depth
 		// buffer: sdl_glimp.c) the scene is the window's back buffer, which the bright pass reads as a rectangle
 		// texture: no scene target and no copy of it to the window, only a blended pass for the bloom and the vignette.

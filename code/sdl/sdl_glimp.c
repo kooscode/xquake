@@ -21,6 +21,9 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include <SDL3/SDL.h>
+#ifdef XODK
+#include <xodk/graphics/video.h>
+#endif
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -404,10 +407,42 @@ The fullscreen mode closest to glConfig's size, set on the window before
 its OpenGL context is made (the console sizes the context's buffers to it).
 ===============
 */
-static qboolean GLimp_SetFullscreenMode( SDL_DisplayID display )
+static qboolean GLimp_SetFullscreenMode( SDL_DisplayID display, int colorBits )
 {
 	SDL_DisplayMode desiredMode;
 	float refreshRate;
+#ifdef XODK
+	// The console lists each mode in 32, 16 and 15 bits a pixel: the one of the colour depth asked for, by name (the
+	// closest mode by size alone could be the 16-bit one where 32 bits were asked for, and the window was then 16-bit)
+	{
+		int count = 0, n;
+		SDL_DisplayMode **modes = SDL_GetFullscreenDisplayModes( display, &count );
+		const SDL_DisplayMode *found = NULL;
+
+		for( n = 0; modes && n < count; n++ )
+		{
+			int bits = SDL_BITSPERPIXEL( modes[n]->format );
+
+			if( modes[n]->w == glConfig.vidWidth && modes[n]->h == glConfig.vidHeight &&
+				( colorBits > 16 ? bits >= 24 : bits == 16 ) )
+			{
+				found = modes[n];
+				break;
+			}
+		}
+		if( found )
+		{
+			qboolean set = SDL_SetWindowFullscreenMode( SDL_window, found );
+
+			if( !set )
+				ri.Printf( PRINT_ALL, "SDL_SetWindowFullscreenMode (%d x %d, %d bits) failed: %s\n", found->w, found->h,
+					SDL_BITSPERPIXEL( found->format ), SDL_GetError( ) );
+			SDL_free( modes );
+			return set;
+		}
+		SDL_free( modes );
+	}
+#endif
 
 	glConfig.displayFrequency = ri.Cvar_VariableIntegerValue( "r_displayRefresh" );
 	refreshRate = glConfig.displayFrequency;
@@ -731,7 +766,9 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 				// (registered here so a latched r_sceneBits takes its new value now: read as it was before the restart,
 				// a 16-bit window after a 32-bit one was made with no depth buffer, and the scene drawn in it let walls
 				// through)
-				( ri.Cvar_Get( "r_sceneBits", "16", CVAR_ARCHIVE | CVAR_LATCH )->integer == 16 ) == ( testColorBits == 16 ) &&
+				// (a 16-bit window holds the scene whatever depth was asked for it: the window is 16-bit when there was no
+				// memory for a 32-bit one, and then there is none for a 32-bit scene target either: tr_nv2a.c)
+				( ri.Cvar_Get( "r_sceneBits", "16", CVAR_ARCHIVE | CVAR_LATCH )->integer == 16 || testColorBits == 16 ) == ( testColorBits == 16 ) &&
 				!samples ) ) {
 			testDepthBits = 0;
 			testStencilBits = 0;
@@ -806,14 +843,18 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 			if( ( SDL_window = SDL_CreateWindow( CLIENT_WINDOW_TITLE,
 					glConfig.vidWidth, glConfig.vidHeight, flags ) ) == NULL )
 			{
-				ri.Printf( PRINT_DEVELOPER, "SDL_CreateWindow failed: %s\n", SDL_GetError( ) );
+				ri.Printf( PRINT_ALL, "SDL_CreateWindow failed: %s\n", SDL_GetError( ) );
 				break;
 			}
 
 			if( x != SDL_WINDOWPOS_UNDEFINED || y != SDL_WINDOWPOS_UNDEFINED )
 				SDL_SetWindowPosition( SDL_window, x, y );
 
-			if( fullscreen && !GLimp_SetFullscreenMode( display ) )
+#ifdef XODK
+			ri.Printf( PRINT_ALL, "asking for a %d-bit window (r_colorbits %s, latched %s), depth %d, stencil %d\n", testColorBits,
+				r_colorbits->string, r_colorbits->latchedString ? r_colorbits->latchedString : "-", testDepthBits, testStencilBits );
+#endif
+			if( fullscreen && !GLimp_SetFullscreenMode( display, testColorBits ) )
 			{
 				SDL_DestroyWindow( SDL_window );
 				SDL_window = NULL;
@@ -939,6 +980,23 @@ static qboolean GLimp_StartDriverAndSetMode(int mode, qboolean fullscreen, qbool
 			SDL_SetHint( "XODK_VIDEO_MODE", r_videoMode->string );
 #endif
 
+#ifdef XODK
+		// XODK v0.1.15-BETA3 keeps the 16-bit video mode a 16-bit context set: SDL then takes it for the display's
+		// own format, and a 32-bit window made after it came out 16-bit (the menus after a game). The mode is put
+		// back to 32 bits before SDL's video starts, with no window or context alive; XODK's next beta does it itself.
+		{
+			xodk_video_mode now = xodk_video_get_mode();
+			int wanted = ri.Cvar_Get( "r_colorbits", "0", CVAR_ARCHIVE | CVAR_LATCH )->integer;
+
+			if( now.bits_per_pixel == 16 && now.width > 0 && ( wanted == 0 || wanted > 16 ) )
+			{
+				qboolean set = xodk_video_set_mode( now.width, now.height, 32, now.refresh_hz );
+
+				ri.Printf( PRINT_ALL, "the video mode back from 16 to 32 bits (%d x %d): %s\n", now.width, now.height,
+					set ? "done" : "failed" );
+			}
+		}
+#endif
 		if (!SDL_Init(SDL_INIT_VIDEO))
 		{
 			ri.Printf( PRINT_ALL, "SDL_Init( SDL_INIT_VIDEO ) FAILED (%s)\n", SDL_GetError());

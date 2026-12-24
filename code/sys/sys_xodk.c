@@ -39,6 +39,7 @@ the place of sys_unix.c and sys_win32.c:
 
 #include <errno.h>
 #include <stdio.h>
+#include <malloc.h>
 #include <stdlib.h>
 #include <sys/stat.h>
 
@@ -839,14 +840,33 @@ int Sys_FreeTextureMemoryKB( void )
 
 /*
 ==============
+Sys_TrimMemory
+
+Gives the C heap's wholly free segments back to the system: after a game's sounds and pictures are freed, before the
+window is made again.
+==============
+*/
+void Sys_TrimMemory( void )
+{
+	malloc_trim( 0 );
+}
+
+/*
+==============
 Sys_PrintMemory
 ==============
 */
 void Sys_PrintMemory( const char *when )
 {
-	Com_Printf( "memory %s: %u KB free of %u KB\n", when,
+	xodk_gpu_memory_statistics gpu = xodk_gpu_get_memory_statistics();
+	struct mallinfo heap = mallinfo();
+
+	Com_Printf( "memory %s: %u KB free of %u KB (C heap: %u KB used, %u KB free in it, %u KB in mappings; GPU heap: %u KB used of %u KB in %u regions, %u objects)\n", when,
 		(unsigned)( xodk_runtime_get_available_memory_bytes() / 1024 ),
-		(unsigned)( xodk_runtime_get_total_memory_bytes() / 1024 ) );
+		(unsigned)( xodk_runtime_get_total_memory_bytes() / 1024 ),
+		(unsigned)( heap.uordblks / 1024 ), (unsigned)( heap.fordblks / 1024 ), (unsigned)( heap.hblkhd / 1024 ),
+		(unsigned)( gpu.used_bytes / 1024 ), (unsigned)( gpu.reserved_bytes / 1024 ), (unsigned)gpu.region_count,
+		(unsigned)gpu.allocation_count );
 }
 
 /*
@@ -856,6 +876,11 @@ Sys_PlatformInit
 */
 void Sys_PlatformInit( void )
 {
+	// Blocks of 16 KB and more (a game's sounds, the renderer's larger blocks) each get a mapping of their own, which
+	// free() gives back to the system at once. Shared with small blocks in the C heap's segments, the megabytes of
+	// sounds a game freed stayed the heap's (one live block keeps a whole run of segments), and the menus' 32-bit
+	// window, which needs the system's memory, could not be made after a game.
+	mallopt( M_MMAP_THRESHOLD, 16 * 1024 );
 	Sys_Print( va( "%s\n", xodk_console_describe_title_drive() ) );
 	Sys_PrintMemory( "at start" );
 }

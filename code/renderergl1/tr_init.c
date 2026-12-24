@@ -1307,6 +1307,9 @@ RE_Shutdown
 void RE_Shutdown( qboolean destroyWindow ) {	
 
 	ri.Printf( PRINT_ALL, "RE_Shutdown( %i )\n", destroyWindow );
+#ifdef XODK
+	Sys_PrintMemory( "as the renderer shuts down" );
+#endif
 
 	ri.Cmd_RemoveCommand( "imagelist" );
 	ri.Cmd_RemoveCommand( "shaderlist" );
@@ -1333,8 +1336,15 @@ void RE_Shutdown( qboolean destroyWindow ) {
 #endif
 
 	// shut down platform specific OpenGL stuff
+#ifdef XODK
+	Sys_TrimMemory();
+	Sys_PrintMemory( "with the renderer's own freed" );
+#endif
 	if ( destroyWindow ) {
 		GLimp_Shutdown();
+#ifdef XODK
+		Sys_PrintMemory( "with the window gone" );
+#endif
 
 		Com_Memset( &glConfig, 0, sizeof( glConfig ) );
 		textureFilterAnisotropic = qfalse;
