@@ -6,7 +6,8 @@
 </p>
 
 The Quake III Arena engine on the original Xbox: [ioquake3](https://github.com/ioquake/ioq3) with
-[OpenArena](https://openarena.ws)'s game and data at up to 720p/60FPS. Ported from the ground up on **[XODK](https://github.com/kooscode/xodk)**,
+[OpenArena](https://openarena.ws)'s game and data at up to 720p/60FPS. 
+- Ported from the ground up on **[XODK](https://github.com/kooscode/xodk)**,
 the Xbox Open Development Kit.
 
 > **Pre-release.** This beta is for testing the game: the campaign and skirmishes against bots, the controller, the
