@@ -1,7 +1,7 @@
 /*
 ===========================================================================
 Copyright (C) 1999-2005 Id Software, Inc.
-Copyright (C) 2026 XODK-Quake3 contributors
+Copyright (C) 2026 xquake contributors
 
 This file is part of Quake III Arena source code.
 

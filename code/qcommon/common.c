@@ -866,6 +866,46 @@ int Z_AvailableMemory( void ) {
 	return Z_AvailableZoneMemory( mainzone );
 }
 
+#ifdef XODK
+/*
+The console's main zone is small, to leave the memory to the hunk and the textures. A block it has no room for (the
+bots' routes through a large map are megabytes) is taken from the system's memory instead, while there is some: such
+blocks are kept in a list of their own, with a zone block's header so that Z_Free and Z_FreeTags know them.
+*/
+#define	ZONEID_OVERFLOW	0x1d4a12
+static memblock_t	z_overflow = { 0, 0, &z_overflow, &z_overflow, ZONEID_OVERFLOW };
+static int			z_overflowBytes;
+
+static void *Z_OverflowMalloc( int size, int tag ) {
+	memblock_t	*block = malloc( size );
+
+	if ( !block ) {
+		return NULL;
+	}
+	block->size = size;
+	block->tag = tag;
+	block->id = ZONEID_OVERFLOW;
+	block->next = z_overflow.next;
+	block->prev = &z_overflow;
+	z_overflow.next->prev = block;
+	z_overflow.next = block;
+	z_overflowBytes += size;
+	if ( size >= 64 * 1024 ) {
+		Com_Printf( "Z_Malloc: %i KB from the system's memory, as the main zone has no room for it (%i KB there in all)\n",
+			size / 1024, z_overflowBytes / 1024 );
+	}
+	return (void *)( block + 1 );
+}
+
+static void Z_OverflowFree( memblock_t *block ) {
+	block->prev->next = block->next;
+	block->next->prev = block->prev;
+	z_overflowBytes -= block->size;
+	block->id = 0;
+	free( block );
+}
+#endif
+
 /*
 ========================
 Z_Free
@@ -880,6 +920,12 @@ void Z_Free( void *ptr ) {
 	}
 
 	block = (memblock_t *) ( (byte *)ptr - sizeof(memblock_t));
+#ifdef XODK
+	if (block->id == ZONEID_OVERFLOW) {
+		Z_OverflowFree( block );
+		return;
+	}
+#endif
 	if (block->id != ZONEID) {
 		Com_Error( ERR_FATAL, "Z_Free: freed a pointer without ZONEID" );
 	}
@@ -948,6 +994,18 @@ void Z_FreeTags( int tag ) {
 	else {
 		zone = mainzone;
 	}
+#ifdef XODK
+	{
+		memblock_t	*block, *next;
+
+		for ( block = z_overflow.next; block != &z_overflow; block = next ) {
+			next = block->next;
+			if ( block->tag == tag ) {
+				Z_OverflowFree( block );
+			}
+		}
+	}
+#endif
 	// use the rover as our pointer, because
 	// Z_Free automatically adjusts it
 	zone->rover = zone->blocklist.next;
@@ -1004,6 +1062,15 @@ void *Z_TagMalloc( int size, int tag ) {
 	do {
 		if (rover == start)	{
 			// scaned all the way around the list
+#ifdef XODK
+			if ( zone == mainzone ) {
+				void *overflow = Z_OverflowMalloc( size, tag );
+
+				if ( overflow ) {
+					return overflow;
+				}
+			}
+#endif
 #ifdef ZONE_DEBUG
 			Z_LogHeap();
 
@@ -1694,6 +1761,28 @@ void CL_ShutdownCGame( void );
 void CL_ShutdownUI( void );
 void SV_ShutdownGameProgs( void );
 
+#ifdef XODK
+/*
+A large temporary block (a map's whole file, read to be parsed: up to 10 MB) is taken from the system's memory while
+there is some, not from the hunk, where it stood on top of what is parsed from it and made a map need its size twice.
+While a map loads the system has the memory the menus' pictures gave back.
+*/
+#define	HUNK_SYSTEM_MAGIC	0x89537894
+#define	HUNK_SYSTEM_TEMP_BYTES	( 512 * 1024 )
+typedef struct hunkSystemTemp_s {
+	struct hunkSystemTemp_s	*next, *prev;
+	hunkHeader_t			header;		// straight before the block, as the hunk's own
+} hunkSystemTemp_t;
+static hunkSystemTemp_t	hunk_systemTemps = { &hunk_systemTemps, &hunk_systemTemps };
+
+static void Hunk_FreeSystemTemp( hunkSystemTemp_t *block ) {
+	block->prev->next = block->next;
+	block->next->prev = block->prev;
+	block->header.magic = HUNK_FREE_MAGIC;
+	free( block );
+}
+#endif
+
 /*
 =================
 Hunk_Clear
@@ -1702,6 +1791,11 @@ The server calls this before shutting down or loading a new map
 =================
 */
 void Hunk_Clear( void ) {
+#ifdef XODK
+	while ( hunk_systemTemps.next != &hunk_systemTemps ) {
+		Hunk_FreeSystemTemp( hunk_systemTemps.next );
+	}
+#endif
 
 #ifndef DEDICATED
 	CL_ShutdownCGame();
@@ -1835,6 +1929,7 @@ Multiple files can be loaded in temporary memory.
 When the files-in-use count reaches zero, all temp memory will be deleted
 =================
 */
+
 void *Hunk_AllocateTempMemory( int size ) {
 	void		*buf;
 	hunkHeader_t	*hdr;
@@ -1847,6 +1942,22 @@ void *Hunk_AllocateTempMemory( int size ) {
 	{
 		return Z_Malloc(size);
 	}
+
+#ifdef XODK
+	if ( size >= HUNK_SYSTEM_TEMP_BYTES ) {
+		hunkSystemTemp_t *block = malloc( sizeof( *block ) + PAD( size, sizeof( intptr_t ) ) );
+
+		if ( block ) {
+			block->header.magic = HUNK_SYSTEM_MAGIC;
+			block->header.size = size;
+			block->next = hunk_systemTemps.next;
+			block->prev = &hunk_systemTemps;
+			hunk_systemTemps.next->prev = block;
+			hunk_systemTemps.next = block;
+			return (void *)( block + 1 );
+		}
+	}
+#endif
 
 	Hunk_SwapBanks();
 
@@ -1899,6 +2010,12 @@ void Hunk_FreeTempMemory( void *buf ) {
 
 
 	hdr = ( (hunkHeader_t *)buf ) - 1;
+#ifdef XODK
+	if ( hdr->magic == HUNK_SYSTEM_MAGIC ) {
+		Hunk_FreeSystemTemp( ( (hunkSystemTemp_t *)buf ) - 1 );
+		return;
+	}
+#endif
 	if ( hdr->magic != HUNK_MAGIC ) {
 		Com_Error( ERR_FATAL, "Hunk_FreeTempMemory: bad magic" );
 	}
@@ -1933,6 +2050,11 @@ permanent allocs use this side.
 =================
 */
 void Hunk_ClearTempMemory( void ) {
+#ifdef XODK
+	while ( hunk_systemTemps.next != &hunk_systemTemps ) {
+		Hunk_FreeSystemTemp( hunk_systemTemps.next );
+	}
+#endif
 	if ( s_hunkData != NULL ) {
 		hunk_temp->temp = hunk_temp->permanent;
 	}

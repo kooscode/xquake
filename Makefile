@@ -16,10 +16,10 @@
 
 # The XODK release xquake is built with. The first build downloads it into third_party/xodk_sdk (not in git) and checks
 # its SHA-256; XODK_SDK, here, in a local.mk beside this Makefile (not in git) or on the command line, uses another.
-XODK_VERSION := 0.1.15-BETA3
+XODK_VERSION := 0.1.15
 XODK_SDK_ZIP := xodk_v$(XODK_VERSION)_linux_x86_64
 XODK_SDK_URL := https://github.com/kooscode/xodk/releases/download/v$(XODK_VERSION)/$(XODK_SDK_ZIP).zip
-XODK_SDK_SHA256 := 6e4e577de1f15aca0a46182b877491ae52d643513b5ce3653b40087138a4925c
+XODK_SDK_SHA256 := 4185eae4f49e46b1494b00a445d6bc84c3fcfe87b679d30bd54646ff30fa51a9
 XODK_SDK_DIR := $(CURDIR)/third_party/xodk_sdk
 XODK_SDK_PINNED := $(XODK_SDK_DIR)/$(XODK_SDK_ZIP)/xodk
 
@@ -30,7 +30,9 @@ OA_DATA ?= $(CURDIR)/third_party/openarena/baseoa
 BASEGAME ?= baseoa
 
 XODK_TITLE := xquake
-XODK_TITLE_ID := 51330001
+XODK_TITLE_ID := 58510001
+# Sent to Xbox Live with the title's ID: consoles find each other's games when both are the same
+XODK_TITLE_VERSION := 1
 
 CODE := code
 
@@ -72,7 +74,7 @@ GAME_SOURCES := $(COMMON_SOURCES) $(SYSTEM_SOURCES) $(SERVER_SOURCES) $(BOTLIB_S
     $(RENDERER_SOURCES)
 # The console's menus: XODK's widgets (C++), in place of OpenArena's q3_ui (code/xui; the client loads it as its ui)
 XUI_SOURCES := xui/xui_engine.c xui/xui_game.c xui/xui_main.cpp xui/xui_look.cpp xui/xui_effects.cpp xui/xui_gamedata.cpp \
-    xui/xui_campaign.cpp xui/xui_play.cpp xui/xui_options.cpp
+    xui/xui_campaign.cpp xui/xui_play.cpp xui/xui_options.cpp xui/xui_live.cpp xui/xui_livescreens.cpp
 XODK_SOURCES := $(addprefix $(CODE)/, $(GAME_SOURCES) $(XUI_SOURCES))
 
 # BOTLIB: the bots are in the server. C_ONLY: no x86 assembly (Q_ftol is lrintf). USE_CODEC_VORBIS: Ogg Vorbis music

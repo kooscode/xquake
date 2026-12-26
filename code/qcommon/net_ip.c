@@ -284,8 +284,24 @@ static struct addrinfo *SearchAddrInfo(struct addrinfo *hints, sa_family_t famil
 Sys_StringToSockaddr
 =============
 */
+#ifdef XODK
+/*
+A console without a cable (or without an address) has no network: the title then makes no call that would start
+it, as a socket or a name looked up starts XODK's network by itself and waits for an address that does not come.
+Set by the thread that starts the network (NET_StartConsoleNetwork).
+*/
+#include <SDL3/SDL.h>
+static SDL_AtomicInt xodkNetworkFailed;
+#endif
+
 static qboolean Sys_StringToSockaddr(const char *s, struct sockaddr *sadr, int sadr_len, sa_family_t family)
 {
+#ifdef XODK
+	if( SDL_GetAtomicInt( &xodkNetworkFailed ) ) {
+		memset( sadr, '\0', sadr_len );
+		return qfalse;
+	}
+#endif
 	struct addrinfo hints;
 	struct addrinfo *res = NULL;
 	struct addrinfo *search = NULL;
@@ -954,11 +970,7 @@ SOCKET NET_IP6Socket( char *net_interface, int port, struct sockaddr_in6 *bindto
 
 	if( !net_interface || !net_interface[0]) {
 		address.sin6_family = AF_INET6;
-#ifdef XODK
-		memset(&address.sin6_addr, 0, sizeof(address.sin6_addr));	// in6addr_any: libxodk.a defines it twice (XODK v0.1.15-BETA3)
-#else
 		address.sin6_addr = in6addr_any;
-#endif
 	}
 	else
 	{
@@ -1569,14 +1581,29 @@ The console's network takes seconds to start (up to 10 waiting for DHCP's addres
 while the title comes up, and the sockets are opened when it has (NET_Sleep, each frame). 0: not begun, 1: starting,
 2: started or failed, the sockets still to open, 3: done.
 */
-#include <SDL3/SDL.h>
 static SDL_AtomicInt xodkNetworkStart;
+static const char *xodkNetworkFailure = "";
 
 static int SDLCALL NET_StartConsoleNetwork( void *unused ) {
+	xodk_network_initialize_result result;
+
 	(void)unused;
-	xodk_network_initialize( NULL );
+	result = xodk_network_initialize( NULL );
+	SDL_SetAtomicInt( &xodkNetworkFailed, result != XODK_NETWORK_INITIALIZE_SUCCESS );
+	if( result != XODK_NETWORK_INITIALIZE_SUCCESS )
+		xodkNetworkFailure = xodk_network_describe_initialize_result( result );
 	SDL_SetAtomicInt( &xodkNetworkStart, 2 );
 	return 0;
+}
+
+// The network has started and the sockets are open: Xbox Live may sign in
+qboolean NET_ConsoleNetworkReady( void ) {
+	return SDL_GetAtomicInt( &xodkNetworkStart ) == 3 && !SDL_GetAtomicInt( &xodkNetworkFailed );
+}
+
+// Another console's secure address in an Xbox Live session: 0.x.y.z
+qboolean NET_IsLiveAddress( netadr_t adr ) {
+	return adr.type == NA_IP && adr.ip[0] == 0 && ( adr.ip[1] | adr.ip[2] | adr.ip[3] );
 }
 #endif
 
@@ -1588,6 +1615,8 @@ void NET_Config( qboolean enableNetworking ) {
 #ifdef XODK
 	if( enableNetworking && SDL_GetAtomicInt( &xodkNetworkStart ) == 1 )
 		return;	// still starting: NET_Sleep opens the sockets when it has
+	if( enableNetworking && SDL_GetAtomicInt( &xodkNetworkFailed ) )
+		enableNetworking = qfalse;	// no cable or no address: no sockets
 #endif
 
 	// get any latched changes to cvars
@@ -1772,8 +1801,11 @@ void NET_Sleep(int msec)
 
 #ifdef XODK
 	// the console's network has started (or failed to) on its thread: open the sockets
-	if( SDL_CompareAndSwapAtomicInt( &xodkNetworkStart, 2, 3 ) )
+	if( SDL_CompareAndSwapAtomicInt( &xodkNetworkStart, 2, 3 ) ) {
+		if( SDL_GetAtomicInt( &xodkNetworkFailed ) )
+			Com_Printf( "No network (%s): games on this console only\n", xodkNetworkFailure );
 		NET_Config( qtrue );
+	}
 #endif
 
 	if(msec < 0)
@@ -1800,6 +1832,16 @@ void NET_Sleep(int msec)
 	{
 		// windows ain't happy when select is called without valid FDs
 		SleepEx(msec, 0);
+		return;
+	}
+#endif
+
+#ifdef XODK
+	if(highestfd == INVALID_SOCKET)
+	{
+		// no socket to wait on (the network has not started, or the console has none): only the time passes
+		if(msec > 0)
+			SDL_Delay(msec);
 		return;
 	}
 #endif

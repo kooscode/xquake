@@ -1,11 +1,12 @@
 // xui_main.cpp -- the console's menus: the module's entry points (XUI_*, called by xui_engine.c), the stack of screens,
 // the controller's presses (with held directions repeating), and the frame drawn over the game's just before the swap.
 //
-// Copyright (C) 1999-2005 Id Software, Inc.; this file is part of the Quake III Arena source code, GPL-2 or later.
+// Copyright (C) 2026 xquake contributors. GPL-2.0-or-later, as the Quake III Arena source code it is linked with.
 
 #include "xui_local.hpp"
 #include "xui_screens.hpp"
 #include "xui_effects.hpp"
+#include "xui_live.hpp"
 
 #include <cstdio>
 #include <cstring>
@@ -25,6 +26,11 @@ struct Screens {
 	SkillScreen skill;
 	SkirmishScreen skirmish;
 	MultiplayerScreen multiplayer;
+	LanScreen lan;
+	LiveSignInScreen liveSignIn;
+	LiveScreen live;
+	LiveGamesScreen liveGames;
+	LiveFriendsScreen liveFriends;
 	OptionsScreen options;
 	PlayerScreen player;
 	InGameScreen ingame;
@@ -89,6 +95,11 @@ void RegisterCvars()
 		std::snprintf(name, sizeof(name), "g_spScores%d", n);
 		xe_CvarCreate(name, "", 1);
 	}
+	xe_CvarCreate("xbl_auto", "", 0);
+	xe_CvarCreate("xbl_log", "0", 0);
+	xe_CvarCreate("xbl_autoBots", "0", 0);
+	xe_CvarCreate("xbl_dns", "", 1);
+	xe_CvarCreate("xbl_nameBefore", "", 1);
 	xe_CvarCreate("g_spAwards", "", 1);
 	xe_CvarCreate("g_spVideos", "", 1);
 	xe_CvarCreate("g_spSkill", "2", 1);
@@ -206,6 +217,11 @@ Screen &GetScreen(ScreenId id)
 	case ScreenId::SKILL: return screens->skill;
 	case ScreenId::SKIRMISH: return screens->skirmish;
 	case ScreenId::MULTIPLAYER: return screens->multiplayer;
+	case ScreenId::LAN: return screens->lan;
+	case ScreenId::LIVE_SIGN_IN: return screens->liveSignIn;
+	case ScreenId::LIVE: return screens->live;
+	case ScreenId::LIVE_GAMES: return screens->liveGames;
+	case ScreenId::LIVE_FRIENDS: return screens->liveFriends;
 	case ScreenId::OPTIONS: return screens->options;
 	case ScreenId::PLAYER: return screens->player;
 	case ScreenId::INGAME: return screens->ingame;
@@ -485,6 +501,16 @@ static void DrawGameHint(int hint)
 	ui::DrawHints(screen.w / 2 - width / 2, y, {shown});
 }
 
+// Xbox Live's word for the player (an invitation, the host gone), on a dark strip near the top
+static void DrawNotice(const std::string &text)
+{
+	ui::Rect screen = ui::GetScreenArea();
+	float width = ui::MeasureText(text);
+	ui::Rect back{screen.w - width - 36 - 40, 8, width + 36, ui::GetTextHeight() + 16};
+	ui::FillDown(back, ui::MakeColour(0x000000, 0.7f), ui::MakeColour(0x000000, 0.7f));
+	ui::DrawText(back.x + 18, back.y + 8, text, ui::MakeColour(0xF4DCC8));
+}
+
 void XUI_DrawOverlay(void)
 {
 	if (!menus.open)
@@ -493,7 +519,8 @@ void XUI_DrawOverlay(void)
 	menus.connectScreen = 0;
 	bool screenUp = menus.active && !menus.stack.empty();
 	int hint = connect || screenUp ? 0 : xe_GameHint();
-	if (!connect && !screenUp && !hint)
+	std::string notice = xbl::Notice();
+	if (!connect && !screenUp && !hint && notice.empty())
 		return;
 
 	ui::BeginFrame();
@@ -530,6 +557,8 @@ void XUI_DrawOverlay(void)
 		if (screen.Fullscreen() && !IntroFillsScreen())
 			DrawForegroundAir();
 	}
+	if (!notice.empty())
+		DrawNotice(notice);
 	ui::EndFrame();
 }
 

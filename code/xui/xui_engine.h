@@ -1,8 +1,8 @@
 /*
 ===========================================================================
-Copyright (C) 1999-2005 Id Software, Inc.
+Copyright (C) 2026 xquake contributors
 
-This file is part of Quake III Arena source code.
+This file is part of xquake, which is built on the Quake III Arena source code.
 
 Quake III Arena source code is free software; you can redistribute it
 and/or modify it under the terms of the GNU General Public License as
@@ -127,6 +127,11 @@ int xe_OwnClientNum( void );					// the player's own client in the game
 int xe_GameHint( void );
 int xe_ButtonForCommand( const char *command );	// the pad button bound to command (an xuiButton_t), -1 for none
 int xe_ServerRunning( void );					// this console runs the game's server
+// The players in this console's server: the people, the bots, and the most it takes
+void xe_ServerPlayers( int *humans, int *bots, int *maxClients );
+int xe_TotalMemoryKB( void );					// the console's memory: 65536, or 131072 with the upgrade
+int xe_FreeMemoryKB( void );
+int xe_NetworkReady( void );					// the console's network has started and its sockets are open
 
 // Games on the local network, as the last "localservers" found them
 typedef struct {

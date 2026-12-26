@@ -2991,6 +2991,14 @@ void CL_Frame ( int msec ) {
 		return;
 	}
 
+#ifdef XODK
+	{
+		// Xbox Live's step (code/xui/xui_live.cpp), menus up or not
+		extern void XUI_LiveFrame( void );
+		XUI_LiveFrame();
+	}
+#endif
+
 #ifdef USE_HTTP
 	if(clc.httpUsed) {
 		qboolean finished = CL_HTTP_PerformDownload();

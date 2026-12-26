@@ -9,7 +9,7 @@ The Quake III Arena engine on the original Xbox: [ioquake3](https://github.com/i
 [OpenArena](https://openarena.ws)'s game and data, at up to 720p/60FPS. Ported from the ground up on
 **[XODK](https://github.com/kooscode/xodk)**, the Xbox Open Development Kit.
 
-> **Pre-release.** A beta for testing: campaign, skirmish, controller, menus and LAN play. Internet play is untested.
+> **Pre-release.** A beta for testing: campaign, skirmish, controller, menus, LAN play and Xbox Live.
 
 ## Try it now
 
@@ -20,7 +20,7 @@ Download `xquake_v0.0.1-BETA2.zip` from [Releases](https://github.com/kooscode/x
   BIOS with a virtual disc device, such as [OXOS](https://github.com/kooscode/oxos).
 - **xemu:** load `xquake.iso` with Machine > Load Disc.
 
-720p needs the HDTV AV pack and HD modes enabled in the dashboard. Saves go to `E:\UDATA\51330001\`.
+720p needs the HDTV AV pack and HD modes enabled in the dashboard. Saves go to `E:\UDATA\58510001\`.
 
 ## Controls
 
@@ -45,12 +45,30 @@ Download `xquake_v0.0.1-BETA2.zip` from [Releases](https://github.com/kooscode/x
 ## LAN play
 
 - **Host:** start a skirmish. Up to eight players including bots, so leave room for people to join.
-- **Join:** MULTIPLAYER lists games on the local network, or enter a host's address.
+- **Join:** MULTIPLAYER > LOCAL NETWORK lists games on the local network, or enter a host's address.
 - **With PCs:** xquake uses OpenArena 0.8.8's protocol (71). To join a PC server, run it with `sv_pure 0`: xquake's
   data is converted for the Xbox and fails the pure check.
 
 Tested: Xbox to Xbox, and Xbox joining an OpenArena 0.8.8 dedicated server on Linux. Not tested: a PC joining a
 console's game.
+
+## Xbox Live
+
+Not in the BETA2 download yet: build from source, or wait for the next beta.
+
+MULTIPLAYER > XBOX LIVE signs in with an account stored on the console, on [XODK](https://github.com/kooscode/xodk)'s
+Xbox Live. It needs a compatible Xbox Live service; the console's DNS setting selects it.
+
+- **Quick match** joins the best game found; **Find a game** lists them with map, players and ping.
+- **Host a game** starts a skirmish others can find. The game's upload rate follows the connection's measured limit.
+- **Friends** shows who is online and what they play. Join a friend's game, invite friends from the pause menu,
+  answer invitations and requests, add a friend by gamertag.
+- Your gamertag is your player name while signed in.
+
+Tested: two consoles on one network and two on different networks, hosting, joining, quick match and invitations.
+Not tested: pass-codes and friend requests. No voice, messages or leaderboards.
+
+Capture the Flag's largest map (`ctf_compromise`) is hidden on 64 MB consoles: it does not fit yet.
 
 ## Screenshots
 
@@ -87,7 +105,8 @@ console's game.
   register combiner pass, per-pixel dynamic lights, specular and rim-lit models, bloom.
 - **Sound:** effects on the APU's hardware voices, Ogg Vorbis music, selectable per game.
 - **Memory:** fits in 64 MB. Textures are compressed to DXT at build time.
-- **Network:** LAN play over XODK's sockets, compatible with OpenArena 0.8.8.
+- **Network:** LAN play over XODK's sockets, compatible with OpenArena 0.8.8, and Xbox Live play over XODK's Live:
+  sign-in, matchmaking, friends and invitations.
 
 ## Building
 
@@ -99,7 +118,7 @@ make assets disc
 
 Needs:
 
-- **XODK v0.1.15-BETA3.** The first build downloads it into `third_party/xodk_sdk` and verifies its SHA-256. Use
+- **XODK v0.1.15.** The first build downloads it into `third_party/xodk_sdk` and verifies its SHA-256. Use
   `make XODK_ZIP=FILE` for a local copy, or set `XODK_SDK` to another SDK.
 - **OpenArena 0.8.8's `baseoa` folder** from [openarena.ws](https://openarena.ws), in `third_party/openarena/baseoa`
   or wherever `OA_DATA` points. Not included in this repository.
@@ -123,7 +142,7 @@ Needs:
 | `code/client` | client; `cl_pad.c` controller look and aim assist, `snd_apu.c` APU sound |
 | `code/renderergl1` | renderer; `tr_nv2a.c` the NV2A-specific code |
 | `code/sdl`, `code/sys` | window, input and system layer (`sys_xodk.c`) |
-| `code/xui` | menus (C++, XODK UI) |
+| `code/xui` | menus (C++, XODK UI); `xui_live.cpp` Xbox Live |
 | `code/openarena` | OpenArena 0.8.8's game and cgame, compiled in as native code |
 | `misc/xodk` | asset conversion (`make_assets.py`), benchmark, logo |
 

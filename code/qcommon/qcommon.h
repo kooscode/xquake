@@ -1160,7 +1160,11 @@ const char *Sys_PadLayout( const char *name );
 // Prints the console's memory: its total and what is still free
 void Sys_PrintMemory( const char *when );
 void Sys_TrimMemory( void );
+// Xbox Live: another console's secure address in a session (0.x.y.z), and whether the console's network has started
+qboolean NET_IsLiveAddress( netadr_t adr );
+qboolean NET_ConsoleNetworkReady( void );
 int Sys_FreeMemoryKB( void );
+int Sys_TotalMemoryKB( void );
 int Sys_FreeTextureMemoryKB( void );
 void Com_Meminfo_f( void );
 // OpenArena's game, cgame and ui compiled into the XBE: the module's handle

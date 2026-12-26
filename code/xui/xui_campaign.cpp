@@ -1,7 +1,7 @@
 // xui_campaign.cpp -- the main screen, and the single player campaign: its tiers of arenas, the skill, the fight's
 // start and what comes after it.
 //
-// Copyright (C) 1999-2005 Id Software, Inc.; this file is part of the Quake III Arena source code, GPL-2 or later.
+// Copyright (C) 2026 xquake contributors. GPL-2.0-or-later, as the Quake III Arena source code it is linked with.
 
 #include "xui_screens.hpp"
 #include "xui_effects.hpp"
@@ -220,7 +220,10 @@ void MainScreen::Press(Button button, bool repeat)
 		Play(Sound::SELECT);
 		switch (menu.selected) {
 		case MAIN_CAMPAIGN: Push(ScreenId::CAMPAIGN); return;
-		case MAIN_SKIRMISH: Push(ScreenId::SKIRMISH); return;
+		case MAIN_SKIRMISH:
+			static_cast<SkirmishScreen &>(GetScreen(ScreenId::SKIRMISH)).onLive = false;
+			Push(ScreenId::SKIRMISH);
+			return;
 		case MAIN_MULTIPLAYER: Push(ScreenId::MULTIPLAYER); return;
 		case MAIN_PLAYER: Push(ScreenId::PLAYER); return;
 		case MAIN_OPTIONS: Push(ScreenId::OPTIONS); return;

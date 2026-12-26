@@ -1,6 +1,6 @@
 // xui_gamedata.cpp -- what the menus read from the game data: game types, the arenas each can be played on, names.
 //
-// Copyright (C) 1999-2005 Id Software, Inc.; this file is part of the Quake III Arena source code, GPL-2 or later.
+// Copyright (C) 2026 xquake contributors. GPL-2.0-or-later, as the Quake III Arena source code it is linked with.
 
 #include "xui_local.hpp"
 
@@ -76,6 +76,20 @@ bool IsTeamGame(GameType type)
 	return type >= GameType::TEAM && type != GameType::LMS;
 }
 
+// An arena whose map does not fit a console with 64 MB (a console with 128 MB plays it): its file alone is 10 MB,
+// read whole to be parsed while the server's side of it and the bots' routes are already in memory
+static bool FitsThisConsole(const char *info)
+{
+	static const char *const LARGE[] = {"ctf_compromise"};
+	if (xe_TotalMemoryKB() > 64 * 1024)
+		return true;
+	std::string map = InfoValue(info, "map");
+	for (const char *large : LARGE)
+		if (map == large)
+			return false;
+	return true;
+}
+
 std::vector<const char *> ArenasFor(GameType type)
 {
 	std::vector<const char *> arenas;
@@ -84,7 +98,7 @@ std::vector<const char *> ArenasFor(GameType type)
 		const char *info = xe_ArenaInfo(n);
 		std::string types = InfoValue(info, "type");
 		// an arena of no type is a free for all one
-		if (types.empty() ? type == GameType::FFA : ListsWord(types, word))
+		if ((types.empty() ? type == GameType::FFA : ListsWord(types, word)) && FitsThisConsole(info))
 			arenas.push_back(info);
 	}
 	return arenas;

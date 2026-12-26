@@ -1,7 +1,7 @@
 // xui_look.cpp -- the console menus' look: XODK's widgets in a Quake theme (rust and bone on dark iron), and the
 // screen around them: a backdrop of riveted metal plates, a glowing title, a row of hints.
 //
-// Copyright (C) 1999-2005 Id Software, Inc.; this file is part of the Quake III Arena source code, GPL-2 or later.
+// Copyright (C) 2026 xquake contributors. GPL-2.0-or-later, as the Quake III Arena source code it is linked with.
 
 #include "xui_local.hpp"
 #include "xui_effects.hpp"

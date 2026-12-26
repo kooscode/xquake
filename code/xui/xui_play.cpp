@@ -1,9 +1,10 @@
 // xui_play.cpp -- games other than the campaign: a skirmish against bots, games on the local network, and the pause
 // menu inside a game.
 //
-// Copyright (C) 1999-2005 Id Software, Inc.; this file is part of the Quake III Arena source code, GPL-2 or later.
+// Copyright (C) 2026 xquake contributors. GPL-2.0-or-later, as the Quake III Arena source code it is linked with.
 
 #include "xui_screens.hpp"
+#include "xui_live.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -207,6 +208,9 @@ void SkirmishScreen::Start()
 	xe_CvarSetValue("g_gametype", static_cast<float>(type));
 	// room for eight: the player, the bots and anyone on the local network who joins
 	xe_CvarSetValue("sv_maxclients", static_cast<float>(MAX_BOTS + 1));
+	// on Xbox Live the game is advertised once its server runs, and the player goes by the gamertag
+	if (onLive && xbl::GetState() == xbl::State::SIGNED_IN)
+		xbl::HostNextGame();
 	std::string host = CleanName(xe_CvarString("name")) + "'S XQUAKE";
 	xe_CvarSet("sv_hostname", host.c_str());
 	xe_CvarSetValue("fraglimit", static_cast<float>(fraglimit * 5));
@@ -232,7 +236,7 @@ void SkirmishScreen::Start()
 void SkirmishScreen::Draw()
 {
 	DrawBackdrop();
-	DrawScreenTitle("SKIRMISH");
+	DrawScreenTitle(onLive ? "XBOX LIVE" : "SKIRMISH", onLive ? "HOST A GAME" : "");
 	ui::Rect area = GetContentArea();
 	if (gameTypes.empty()) {
 		ui::Rect room = DrawScreenFrame(area);
@@ -311,20 +315,20 @@ void SkirmishScreen::Press(Button button, bool repeat)
 
 // --- Games on the local network
 
-void MultiplayerScreen::Enter()
+void LanScreen::Enter()
 {
 	selected = 0;
 	typing = false;
 	Refresh();
 }
 
-void MultiplayerScreen::Refresh()
+void LanScreen::Refresh()
 {
 	xe_Command("localservers\n");
 	refreshedAt = GetMenus().realtime;
 }
 
-void MultiplayerScreen::Draw()
+void LanScreen::Draw()
 {
 	DrawBackdrop();
 	DrawScreenTitle("MULTIPLAYER", "LOCAL NETWORK");
@@ -373,7 +377,7 @@ void MultiplayerScreen::Draw()
 	DrawLegend({HintA("JOIN"), HintX("REFRESH"), HintB("BACK")});
 }
 
-void MultiplayerScreen::Press(Button button, bool repeat)
+void LanScreen::Press(Button button, bool repeat)
 {
 	if (typing) {
 		ui::KeyboardResult result = ui::PressKeyboard(keyboard, address, button);
@@ -462,6 +466,8 @@ void InGameScreen::Enter()
 	}
 	if (xe_ServerRunning() && CountPlayers() < MAX_BOTS + 1)
 		add(ADD_BOT, "ADD A BOT");
+	if (xbl::InSession())
+		add(INVITE, "INVITE FRIENDS");
 	add(OPTIONS, "OPTIONS");
 	if (xe_ServerRunning())
 		add(RESTART, "RESTART");
@@ -559,6 +565,7 @@ void InGameScreen::Press(Button button, bool repeat)
 		CloseMenus();
 		return;
 	}
+	case INVITE: Push(ScreenId::LIVE_FRIENDS); return;
 	case OPTIONS: Push(ScreenId::OPTIONS); return;
 	case RESTART: question.Ask("RESTART THE GAME?", "EVERY SCORE GOES BACK TO 0", IG_RESTART); return;
 	case LEAVE: question.Ask("LEAVE THE GAME?", "BACK TO THE MAIN MENU", IG_LEAVE); return;

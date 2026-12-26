@@ -464,6 +464,20 @@ static void IN_InitJoystick( void )
 
 	stick = NULL;
 	gamepad = NULL;
+#ifdef XODK
+	{
+		// A button held while the pad is opened again (a restart of the video, on the way into or out of a game)
+		// is let go for the engine: its release would never come, as the state it is compared with is cleared
+		// here, and the engine would go on taking the button as held
+		int i;
+
+		for ( i = 0; i < SDL_GAMEPAD_BUTTON_COUNT; i++ ) {
+			if ( stick_state.buttons[ i ] && stick_state.buttonKeys[ i ] ) {
+				Com_QueueEvent( in_eventTime, SE_KEY, stick_state.buttonKeys[ i ], qfalse, 0, NULL );
+			}
+		}
+	}
+#endif
 	memset(&stick_state, '\0', sizeof (stick_state));
 
 	if (!SDL_WasInit(SDL_INIT_GAMEPAD))

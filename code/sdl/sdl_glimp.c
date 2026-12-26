@@ -21,9 +21,6 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include <SDL3/SDL.h>
-#ifdef XODK
-#include <xodk/graphics/video.h>
-#endif
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -980,23 +977,6 @@ static qboolean GLimp_StartDriverAndSetMode(int mode, qboolean fullscreen, qbool
 			SDL_SetHint( "XODK_VIDEO_MODE", r_videoMode->string );
 #endif
 
-#ifdef XODK
-		// XODK v0.1.15-BETA3 keeps the 16-bit video mode a 16-bit context set: SDL then takes it for the display's
-		// own format, and a 32-bit window made after it came out 16-bit (the menus after a game). The mode is put
-		// back to 32 bits before SDL's video starts, with no window or context alive; XODK's next beta does it itself.
-		{
-			xodk_video_mode now = xodk_video_get_mode();
-			int wanted = ri.Cvar_Get( "r_colorbits", "0", CVAR_ARCHIVE | CVAR_LATCH )->integer;
-
-			if( now.bits_per_pixel == 16 && now.width > 0 && ( wanted == 0 || wanted > 16 ) )
-			{
-				qboolean set = xodk_video_set_mode( now.width, now.height, 32, now.refresh_hz );
-
-				ri.Printf( PRINT_ALL, "the video mode back from 16 to 32 bits (%d x %d): %s\n", now.width, now.height,
-					set ? "done" : "failed" );
-			}
-		}
-#endif
 		if (!SDL_Init(SDL_INIT_VIDEO))
 		{
 			ri.Printf( PRINT_ALL, "SDL_Init( SDL_INIT_VIDEO ) FAILED (%s)\n", SDL_GetError());

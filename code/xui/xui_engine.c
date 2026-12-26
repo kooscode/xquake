@@ -1,8 +1,8 @@
 /*
 ===========================================================================
-Copyright (C) 1999-2005 Id Software, Inc.
+Copyright (C) 2026 xquake contributors
 
-This file is part of Quake III Arena source code.
+This file is part of xquake, which is built on the Quake III Arena source code.
 
 Quake III Arena source code is free software; you can redistribute it
 and/or modify it under the terms of the GNU General Public License as
@@ -318,6 +318,24 @@ int xe_ButtonForCommand( const char *command ) {
 
 int xe_ServerRunning( void ) {
 	return com_sv_running && com_sv_running->integer;
+}
+
+void xe_ServerPlayers( int *humans, int *bots, int *maxClients ) {
+	extern void SV_CountPlayers( int *humans, int *bots, int *maxClients );	// sv_main.c
+
+	SV_CountPlayers( humans, bots, maxClients );
+}
+
+int xe_TotalMemoryKB( void ) {
+	return Sys_TotalMemoryKB();
+}
+
+int xe_FreeMemoryKB( void ) {
+	return Sys_FreeMemoryKB();
+}
+
+int xe_NetworkReady( void ) {
+	return NET_ConsoleNetworkReady();
 }
 
 int xe_LocalServerCount( void ) {

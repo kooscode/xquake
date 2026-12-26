@@ -1,6 +1,6 @@
 // xui_screens.hpp -- the console menus' screens.
 //
-// Copyright (C) 1999-2005 Id Software, Inc.; this file is part of the Quake III Arena source code, GPL-2 or later.
+// Copyright (C) 2026 xquake contributors. GPL-2.0-or-later, as the Quake III Arena source code it is linked with.
 
 #pragma once
 
@@ -77,6 +77,8 @@ public:
 	void Enter() override;
 	void Draw() override;
 	void Press(Button button, bool repeat) override;
+	// The game is advertised on Xbox Live (set before the screen is shown)
+	bool onLive = false;
 
 private:
 	void Rebuild();
@@ -97,8 +99,18 @@ private:
 	ui::FormState form;
 };
 
-// Games on the local network, and a game at an address.
+// Multiplayer's two ways: the local network, and Xbox Live.
 class MultiplayerScreen : public Screen {
+public:
+	void Draw() override;
+	void Press(Button button, bool repeat) override;
+
+private:
+	ui::MenuState menu;
+};
+
+// Games on the local network, and a game at an address.
+class LanScreen : public Screen {
 public:
 	void Enter() override;
 	void Draw() override;
@@ -113,6 +125,74 @@ private:
 	bool typing = false;
 	ui::KeyboardState keyboard;
 	ui::TextBoxState address;
+};
+
+// Xbox Live: the accounts on the console, one of which signs in (with its pass code when it has one).
+class LiveSignInScreen : public Screen {
+public:
+	void Enter() override;
+	void Draw() override;
+	void Press(Button button, bool repeat) override;
+
+private:
+	int selected = 0;
+	ui::ListState list;
+	bool entering = false;       // the pass code's four inputs
+	uint8_t passcode[4] = {};
+	int entered = 0;
+	std::string error;
+};
+
+// Xbox Live, signed in: a quick match, the games, hosting one, the friends.
+class LiveScreen : public Screen {
+public:
+	void Enter() override;
+	void Draw() override;
+	void Press(Button button, bool repeat) override;
+
+private:
+	ui::MenuState menu;
+	bool quickMatch = false;     // the search under way is a quick match's
+	std::string message;
+};
+
+// The games on Xbox Live.
+class LiveGamesScreen : public Screen {
+public:
+	void Enter() override;
+	void Draw() override;
+	void Press(Button button, bool repeat) override;
+
+private:
+	int selected = 0;
+	ui::ListState list;
+	std::string message;
+};
+
+// The player's friends: joining and inviting them, their requests, adding one by gamertag.
+class LiveFriendsScreen : public Screen {
+public:
+	void Enter() override;
+	void Draw() override;
+	void Press(Button button, bool repeat) override;
+	bool Fullscreen() const override;
+	bool Typing() const override { return typing; }
+
+private:
+	enum Action { JOIN, INVITE, ACCEPT_INVITE, DECLINE_INVITE, ACCEPT_REQUEST, DECLINE_REQUEST, REMOVE };
+	void OpenActions();
+	void Do(Action action);
+	int selected = 0;
+	ui::ListState list;
+	bool choosing = false;       // the actions for the selected friend
+	uint64_t chosen = 0;         // that friend's ID
+	std::vector<Action> actions;
+	std::vector<std::string> actionLabels;
+	ui::MenuState actionMenu;
+	bool typing = false;
+	ui::KeyboardState keyboard;
+	ui::TextBoxState gamertag;
+	std::string message;
 };
 
 // The settings, in tabs: controls, game, picture, sound.
@@ -177,7 +257,7 @@ public:
 	bool Fullscreen() const override { return false; }
 
 private:
-	enum Item { RESUME, JOIN, RED, BLUE, SPECTATE, ADD_BOT, OPTIONS, RESTART, LEAVE };
+	enum Item { RESUME, JOIN, RED, BLUE, SPECTATE, ADD_BOT, INVITE, OPTIONS, RESTART, LEAVE };
 	std::vector<Item> items;
 	std::vector<std::string> labels;
 	ui::MenuState menu;

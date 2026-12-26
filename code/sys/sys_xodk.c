@@ -1,7 +1,7 @@
 /*
 ===========================================================================
 Copyright (C) 1999-2005 Id Software, Inc.
-Copyright (C) 2026 XODK-Quake3 contributors
+Copyright (C) 2026 xquake contributors
 
 This file is part of Quake III Arena source code.
 
@@ -297,6 +297,11 @@ const char *Sys_ConsoleDefaults( void )
 		"set cl_run 1\n"
 		// a wider view than OpenArena's 90 on a television across the room
 		"set cg_fov 110\n"
+		// no message of the day: id's server for it is gone, and looking its
+		// name up stalls a connection to a game that is not on the local network
+		"set cl_motd 0\n"
+		// no network graph in the corner of a game on another console
+		"set cg_lagometer 0\n"
 		// The console's memory: textures at half size, compressed to DXT1
 		// and DXT5 at load time (16 bits where they cannot be).
 		"set r_picmip 1\n"
@@ -819,6 +824,11 @@ its framebuffers all come out of.
 int Sys_FreeMemoryKB( void )
 {
 	return (int)( xodk_runtime_get_available_memory_bytes() / 1024 );
+}
+
+int Sys_TotalMemoryKB( void )
+{
+	return (int)( xodk_runtime_get_total_memory_bytes() / 1024 );
 }
 
 /*

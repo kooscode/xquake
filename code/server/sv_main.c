@@ -1294,3 +1294,32 @@ int SV_SendQueuedPackets(void)
 
 	return timeVal;
 }
+
+#ifdef XODK
+/*
+====================
+SV_CountPlayers
+
+The people and the bots in the server, and the most it takes: for the game's session on Xbox Live
+====================
+*/
+void SV_CountPlayers( int *humans, int *bots, int *maxClients ) {
+	int i;
+
+	*humans = *bots = 0;
+	*maxClients = sv_maxclients ? sv_maxclients->integer : 0;
+	if ( !com_sv_running || !com_sv_running->integer || !svs.clients ) {
+		return;
+	}
+	for ( i = 0; i < sv_maxclients->integer; i++ ) {
+		if ( svs.clients[ i ].state < CS_CONNECTED ) {
+			continue;
+		}
+		if ( svs.clients[ i ].netchan.remoteAddress.type == NA_BOT ) {
+			( *bots )++;
+		} else {
+			( *humans )++;
+		}
+	}
+}
+#endif

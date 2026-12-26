@@ -3,7 +3,7 @@
 // SecondReality_remastered's lnszoom.cpp and smoke_banks.cpp (public domain): soft textures made at start, each piece
 // a quad turning, drifting and fading, the smoke's dark body blended over and its edges lit by the fire.
 //
-// Copyright (C) 1999-2005 Id Software, Inc.; this file is part of the Quake III Arena source code, GPL-2 or later.
+// Copyright (C) 2026 xquake contributors. GPL-2.0-or-later, as the Quake III Arena source code it is linked with.
 
 #include "xui_effects.hpp"
 

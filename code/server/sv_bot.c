@@ -518,6 +518,25 @@ void SV_BotInitCvars(void) {
 	Cvar_Get("bot_interbreedwrite", "", CVAR_CHEAT);	//write interbreeded bots to this file
 }
 
+#ifdef XODK
+/*
+==================
+BotImport_AvailableMemory
+
+The bots drop their oldest routes while less than a megabyte is available, and work the routes out again when they
+are next asked for: with the console's small zone nearly full on a large map that took over a second a frame. What
+the zone cannot hold comes from the system's memory (Z_TagMalloc), so the system's free memory counts as available
+too, but for a reserve the rest of the title keeps.
+==================
+*/
+#define	BOT_SYSTEM_RESERVE_KB	2048
+static int BotImport_AvailableMemory( void ) {
+	int systemKB = Sys_FreeMemoryKB() - BOT_SYSTEM_RESERVE_KB;
+
+	return Z_AvailableMemory() + ( systemKB > 0 ? systemKB * 1024 : 0 );
+}
+#endif
+
 /*
 ==================
 SV_BotInitBotLib
@@ -542,7 +561,11 @@ void SV_BotInitBotLib(void) {
 	//memory management
 	botlib_import.GetMemory = BotImport_GetMemory;
 	botlib_import.FreeMemory = BotImport_FreeMemory;
+#ifdef XODK
+	botlib_import.AvailableMemory = BotImport_AvailableMemory;
+#else
 	botlib_import.AvailableMemory = Z_AvailableMemory;
+#endif
 	botlib_import.HunkAlloc = BotImport_HunkAlloc;
 
 	// file system access

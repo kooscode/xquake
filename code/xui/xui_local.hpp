@@ -1,7 +1,7 @@
 // xui_local.hpp -- the console's menus: what their files share. The menus are XODK's widgets (xodk::ui) drawn over the
 // finished frame; the engine is reached through xui_engine.h only.
 //
-// Copyright (C) 1999-2005 Id Software, Inc.; this file is part of the Quake III Arena source code, GPL-2 or later.
+// Copyright (C) 2026 xquake contributors. GPL-2.0-or-later, as the Quake III Arena source code it is linked with.
 
 #pragma once
 
@@ -25,6 +25,11 @@ enum class ScreenId {
 	SKILL,
 	SKIRMISH,
 	MULTIPLAYER,
+	LAN,
+	LIVE_SIGN_IN,
+	LIVE,
+	LIVE_GAMES,
+	LIVE_FRIENDS,
 	OPTIONS,
 	PLAYER,
 	INGAME,
