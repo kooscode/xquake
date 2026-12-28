@@ -16,10 +16,10 @@
 
 # The XODK release xquake is built with. The first build downloads it into third_party/xodk_sdk (not in git) and checks
 # its SHA-256; XODK_SDK, here, in a local.mk beside this Makefile (not in git) or on the command line, uses another.
-XODK_VERSION := 0.1.15
+XODK_VERSION := 0.1.16-BETA
 XODK_SDK_ZIP := xodk_v$(XODK_VERSION)_linux_x86_64
 XODK_SDK_URL := https://github.com/kooscode/xodk/releases/download/v$(XODK_VERSION)/$(XODK_SDK_ZIP).zip
-XODK_SDK_SHA256 := 4185eae4f49e46b1494b00a445d6bc84c3fcfe87b679d30bd54646ff30fa51a9
+XODK_SDK_SHA256 := 51cc60ad94f0220dd2d61898f1df1991ea58297e23594d6cbb66c81cc1b3c5b2
 XODK_SDK_DIR := $(CURDIR)/third_party/xodk_sdk
 XODK_SDK_PINNED := $(XODK_SDK_DIR)/$(XODK_SDK_ZIP)/xodk
 
@@ -33,6 +33,8 @@ XODK_TITLE := xquake
 XODK_TITLE_ID := 58510001
 # Sent to Xbox Live with the title's ID: consoles find each other's games when both are the same
 XODK_TITLE_VERSION := 1
+# The icon dashboards show for the title: the menus' logo on black
+XODK_TITLE_IMAGE := misc/xodk/art/xquake-icon.png
 
 CODE := code
 

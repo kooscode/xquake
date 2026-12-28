@@ -189,6 +189,9 @@ private:
 	std::vector<Action> actions;
 	std::vector<std::string> actionLabels;
 	ui::MenuState actionMenu;
+	bool confirming = false;     // "REMOVE ... AS FRIEND?", with NO selected first
+	std::string confirmText;
+	ui::MenuState confirmMenu;
 	bool typing = false;
 	ui::KeyboardState keyboard;
 	ui::TextBoxState gamertag;

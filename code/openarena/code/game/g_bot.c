@@ -580,6 +580,7 @@ static void G_AddBot( const char *name, float skill, const char *team, int delay
 	char			*s;
 	char			*botname;
 	char			*model;
+	int				handicap = 100;
 	char			*headmodel;
 	char			userinfo[MAX_INFO_STRING];
 
@@ -604,16 +605,35 @@ static void G_AddBot( const char *name, float skill, const char *team, int delay
 	Info_SetValueForKey( userinfo, "name", botname );
 	Info_SetValueForKey( userinfo, "rate", "25000" );
 	Info_SetValueForKey( userinfo, "snaps", "20" );
-	Info_SetValueForKey( userinfo, "skill", va("%1.2f", skill) );
+	// xquake: with g_botSkillDrop the five levels are tuned for a controller against bots made for a mouse. The two
+	// lowest stay near the skill that still fights back (under it the bots hardly fire) and are eased by their
+	// handicap, which cuts their health and their damage; the others play one level under the one asked for.
+	if ( g_botSkillDrop.value > 0 ) {
+		static const float	skills[5] = { 1.6f, 1.8f, 2.0f, 3.0f, 4.0f };
+		static const float	handicaps[5] = { 50, 60, 70, 90, 100 };
+		float				level = skill < 1 ? 1 : skill > 5 ? 5 : skill;
+		int					under = (int)level - 1;
+		float				part;
 
-	if ( skill >= 1 && skill < 2 ) {
-		Info_SetValueForKey( userinfo, "handicap", "50" );
+		if ( under > 3 ) {
+			under = 3;
+		}
+		part = level - 1 - under;
+		skill = skills[under] + ( skills[under + 1] - skills[under] ) * part;
+		handicap = (int)( handicaps[under] + ( handicaps[under + 1] - handicaps[under] ) * part + 0.5f );
 	}
-	else if ( skill >= 2 && skill < 3 ) {
-		Info_SetValueForKey( userinfo, "handicap", "70" );
+	else {
+		if ( skill < 1 ) {
+			skill = 1;
+		}
+		else if ( skill > 5 ) {
+			skill = 5;
+		}
+		handicap = skill < 2 ? 50 : skill < 3 ? 70 : skill < 4 ? 90 : 100;
 	}
-	else if ( skill >= 3 && skill < 4 ) {
-		Info_SetValueForKey( userinfo, "handicap", "90" );
+	Info_SetValueForKey( userinfo, "skill", va("%1.2f", skill) );
+	if ( handicap < 100 ) {
+		Info_SetValueForKey( userinfo, "handicap", va("%i", handicap) );
 	}
 
 	key = "model";

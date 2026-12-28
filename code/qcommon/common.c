@@ -3273,7 +3273,8 @@ Com_LogStats
 
 Every com_logStats seconds (10 by default; 0 for never) the frame rate,
 the slowest frame and the free memory go to the debug output: the console
-has no other place to read them while a game runs.
+has no other place to read them while a game runs. Not Com_Printf, which
+would show them over the game.
 =================
 */
 static void Com_LogStats( void ) {
@@ -3344,17 +3345,17 @@ static void Com_LogStats( void ) {
 		return;
 	}
 
-	Com_Printf( "stats: %.1f fps over %.1f s (slowest frame %i ms), hunk %i KB of %i KB, zone %i KB (peak %i KB) of %i KB, ",
+	Sys_Print( va( "stats: %.1f fps over %.1f s (slowest frame %i ms), hunk %i KB of %i KB, zone %i KB (peak %i KB) of %i KB, ",
 		frames * 1000.0f / ( now - startTime ), ( now - startTime ) / 1000.0f, slowestFrame,
 		( hunk_low.permanent + hunk_high.permanent ) / 1024, s_hunkTotal / 1024,
-		mainzone->used / 1024, mainzone->peak / 1024, s_zoneTotal / 1024 );
+		mainzone->used / 1024, mainzone->peak / 1024, s_zoneTotal / 1024 ) );
 	Sys_PrintMemory( "free" );
 	{
 		unsigned int audioBytes;
 		float audioPeak;
 
 		SNDDMA_TakeStats( &audioBytes, &audioPeak );
-		Com_Printf( "stats: audio %u KB played, peak %.1f dBFS\n", audioBytes / 1024, audioPeak );
+		Sys_Print( va( "stats: audio %u KB played, peak %.1f dBFS\n", audioBytes / 1024, audioPeak ) );
 	}
 	{
 		// milliseconds a frame in each part; server includes game and bots,
@@ -3372,7 +3373,7 @@ static void Com_LogStats( void ) {
 			Q_strcat( line, sizeof( line ), va( " %s %.2f", names[ i ], frames ? com_profile[ i ] / 1000.0f / frames : 0.0f ) );
 			com_profile[ i ] = 0;
 		}
-		Com_Printf( "%s (r_finish %i)\n", line, Cvar_VariableIntegerValue( "r_finish" ) );
+		Sys_Print( va( "%s (r_finish %i)\n", line, Cvar_VariableIntegerValue( "r_finish" ) ) );
 	}
 
 	startTime = now;

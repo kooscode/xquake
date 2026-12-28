@@ -958,6 +958,9 @@ void ClientThink_real( gentity_t *ent ) {
 
 	// set speed
 	client->ps.speed = g_speed.value;
+	if ( ( ent->r.svFlags & SVF_BOT ) && g_botSpeed.value > 0 ) {
+		client->ps.speed *= g_botSpeed.value;	// xquake: bots run a little slower than people
+	}
 
 	if( bg_itemlist[client->ps.stats[STAT_PERSISTANT_POWERUP]].giTag == PW_SCOUT ) {
 		client->ps.speed *= 1.5;

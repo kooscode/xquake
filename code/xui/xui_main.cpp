@@ -98,7 +98,7 @@ void RegisterCvars()
 	xe_CvarCreate("xbl_auto", "", 0);
 	xe_CvarCreate("xbl_log", "0", 0);
 	xe_CvarCreate("xbl_autoBots", "0", 0);
-	xe_CvarCreate("xbl_dns", "", 1);
+	xe_CvarCreate("xbl_devDns", "", 0);   // a developer's override, never saved: the console's settings pick the service
 	xe_CvarCreate("xbl_nameBefore", "", 1);
 	xe_CvarCreate("g_spAwards", "", 1);
 	xe_CvarCreate("g_spVideos", "", 1);

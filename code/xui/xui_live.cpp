@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cstdio>
 #include <cstring>
 #include <optional>
@@ -57,6 +58,8 @@ struct Found {
 };
 
 std::vector<Account> accounts;
+std::string consoleDomain;   // the service the console is set to
+std::string signingDomain;   // the other service's domain, when the account signing in is not this service's
 std::string failure;
 std::string gamertag;
 std::string notice;
@@ -599,6 +602,8 @@ void SignInEnded(live::Result why)
 	xe_CvarSet("sv_maxRate", "0");
 	if (why != live::Result::SUCCESS) {
 		failure = Describe(why);
+		if (!signingDomain.empty())
+			failure += " (THIS PROFILE IS FOR " + signingDomain + ")";
 		Log("the sign-in ended", why);
 		if (wasPlaying || GetState() == State::SIGNED_OUT)
 			SetNotice("XBOX LIVE: " + failure);
@@ -629,13 +634,38 @@ void TakeInvite()
 
 // --- The sign-in
 
+static bool SameDomain(const std::string &a, const std::string &b)
+{
+	return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [](char x, char y) {
+		return std::tolower(static_cast<unsigned char>(x)) == std::tolower(static_cast<unsigned char>(y));
+	});
+}
+
+// The accounts of the service the console is set to come first, in the order the console gives (last signed in
+// first): the same gamertag can be stored for two services, and another service's account is refused
 void ReadAccounts()
 {
 	std::array<live::StoredUser, live::MAX_STORED_USERS> stored;
 	size_t count = live::GetStoredUsers(stored);
+	live::ConsoleAccount console{};
+	consoleDomain.clear();
+	if (live::GetConsoleAccount(&console) == live::Result::SUCCESS)
+		consoleDomain = console.domain.data();
 	accounts.clear();
-	for (size_t n = 0; n < count; n++)
-		accounts.push_back(Account{stored[n].id, stored[n].gamertag.data(), stored[n].requiresPasscode});
+	for (size_t n = 0; n < count; n++) {
+		live::StoredUserDetails details{};
+		std::string domain;
+		if (live::GetStoredUserDetails(stored[n].id, &details) == live::Result::SUCCESS)
+			domain = details.domain.data();
+		bool elsewhere = !consoleDomain.empty() && !domain.empty() && !SameDomain(domain, consoleDomain);
+		accounts.push_back(Account{stored[n].id, stored[n].gamertag.data(), stored[n].requiresPasscode, domain, elsewhere});
+	}
+	std::stable_partition(accounts.begin(), accounts.end(), [](const Account &account) { return !account.elsewhere; });
+}
+
+const std::string &ConsoleDomain()
+{
+	return consoleDomain;
 }
 
 const std::vector<Account> &Accounts()
@@ -660,15 +690,21 @@ bool SignIn(size_t account, const uint8_t passcode[4], std::string *why)
 {
 	if (account >= accounts.size())
 		return false;
+	if (accounts[account].elsewhere) {
+		if (why)
+			*why = "CONSOLE SET TO " + consoleDomain + " SERVICE";
+		return false;
+	}
 	if (!xe_NetworkReady()) {
 		if (why)
 			*why = "THE NETWORK IS STILL STARTING";
 		return false;
 	}
-	// xbl_dns names the DNS server that knows the service, for a console whose stored settings name another's
-	if (std::optional<network::Ipv4Address> dns = network::ParseAddress(xe_CvarString("xbl_dns")); dns) {
-		if (!network::SetDnsServers(*dns, *dns))
-			xe_Print("Xbox Live: xbl_dns was not taken\n");
+	// The service is the one the console is set to: its DNS servers answer the sign-in's names. xbl_devDns is a
+	// developer's override for a test service, set in an autoexec.cfg and never saved with the settings
+	if (std::optional<network::Ipv4Address> dns = network::ParseAddress(xe_CvarString("xbl_devDns")); dns) {
+		bool taken = network::SetDnsServers(*dns, *dns);
+		xe_Print((std::string("Xbox Live: xbl_devDns ") + xe_CvarString("xbl_devDns") + (taken ? " replaces the console's DNS servers\n" : " was not taken\n")).c_str());
 	}
 	if (xe_CvarInteger("xbl_log")) {
 		// Live's steps, and every ten seconds each thread's stack use and the free memory, on the debug output
@@ -684,6 +720,7 @@ bool SignIn(size_t account, const uint8_t passcode[4], std::string *why)
 	started = true;
 	failure.clear();
 	gamertag = accounts[account].gamertag;
+	signingDomain = accounts[account].elsewhere ? accounts[account].domain : std::string();
 	return true;
 }
 

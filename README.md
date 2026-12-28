@@ -13,14 +13,15 @@ The Quake III Arena engine on the original Xbox: [ioquake3](https://github.com/i
 
 ## Try it now
 
-Download `xquake_v0.0.1-BETA2.zip` from [Releases](https://github.com/kooscode/xquake/releases). It contains
+Download `xquake_v0.0.1-BETA3.zip` from [Releases](https://github.com/kooscode/xquake/releases). It contains
 `xquake.iso` (the game and its data), `default.xbe` (an ISO launcher) and a `README.txt`.
 
 - **Xbox:** copy the folder to the hard disk (e.g. `F:\Games\xquake\`) and start `default.xbe`. The launcher needs a
   BIOS with a virtual disc device, such as [OXOS](https://github.com/kooscode/oxos).
 - **xemu:** load `xquake.iso` with Machine > Load Disc.
 
-720p needs the HDTV AV pack and HD modes enabled in the dashboard. Saves go to `E:\UDATA\58510001\`.
+720p needs the HDTV AV pack and HD modes enabled in the dashboard. Saves go to `E:\UDATA\58510001\`
+(BETA2 used `51330001`: its settings and progress do not carry over).
 
 ## Controls
 
@@ -54,15 +55,15 @@ console's game.
 
 ## Xbox Live
 
-Not in the BETA2 download yet: build from source, or wait for the next beta.
-
 MULTIPLAYER > XBOX LIVE signs in with an account stored on the console, on [XODK](https://github.com/kooscode/xodk)'s
-Xbox Live. It needs a compatible Xbox Live service; the console's DNS setting selects it.
+Xbox Live. It needs a compatible Xbox Live service; the console's DNS setting selects it, and XODK Dash can switch it.
 
+- **Sign in** lists the console's accounts, each with its service's domain. Accounts of the service the console is set
+  to come first; the others are shown but cannot sign in.
 - **Quick match** joins the best game found; **Find a game** lists them with map, players and ping.
 - **Host a game** starts a skirmish others can find. The game's upload rate follows the connection's measured limit.
-- **Friends** shows who is online and what they play. Join a friend's game, invite friends from the pause menu,
-  answer invitations and requests, add a friend by gamertag.
+- **Friends** shows who is online and what they play. Join a friend's game, invite friends (offline ones too)
+  from the pause menu, answer invitations and requests, add a friend by gamertag, or remove one.
 - Your gamertag is your player name while signed in.
 
 Tested: two consoles on one network and two on different networks, hosting, joining, quick match and invitations.
@@ -98,7 +99,8 @@ Capture the Flag's largest map (`ctf_compromise`) is hidden on 64 MB consoles: i
 <a href="https://github.com/kooscode/xodk"><img src="docs/images/made_with_xodk.svg" width="200" align="right" alt="Made with XODK"></a>
 
 - **Game:** OpenArena's campaign (seven tiers, five skill levels) and skirmish in every game type with up to seven
-  bots.
+  bots, tuned for playing with a controller: slightly slower, the upper skill levels a step easier, the lowest two
+  weaker (`g_botSpeed`, `g_botSkillDrop`).
 - **Menus:** rebuilt for a controller on XODK UI, with an on-screen keyboard.
 - **Video:** 1280 x 720. 50 to 60 fps with three or four bots on small maps, 25 to 40 with seven bots on large ones.
 - **Renderer:** ioquake3's OpenGL 1 renderer on XODK's OpenGL 1.5, extended for the NV2A: bump-mapped walls in one
@@ -118,7 +120,7 @@ make assets disc
 
 Needs:
 
-- **XODK v0.1.15.** The first build downloads it into `third_party/xodk_sdk` and verifies its SHA-256. Use
+- **XODK v0.1.16-BETA.** The first build downloads it into `third_party/xodk_sdk` and verifies its SHA-256. Use
   `make XODK_ZIP=FILE` for a local copy, or set `XODK_SDK` to another SDK.
 - **OpenArena 0.8.8's `baseoa` folder** from [openarena.ws](https://openarena.ws), in `third_party/openarena/baseoa`
   or wherever `OA_DATA` points. Not included in this repository.

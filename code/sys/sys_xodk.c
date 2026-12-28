@@ -871,12 +871,12 @@ void Sys_PrintMemory( const char *when )
 	xodk_gpu_memory_statistics gpu = xodk_gpu_get_memory_statistics();
 	struct mallinfo heap = mallinfo();
 
-	Com_Printf( "memory %s: %u KB free of %u KB (C heap: %u KB used, %u KB free in it, %u KB in mappings; GPU heap: %u KB used of %u KB in %u regions, %u objects)\n", when,
+	Sys_Print( va( "memory %s: %u KB free of %u KB (C heap: %u KB used, %u KB free in it, %u KB in mappings; GPU heap: %u KB used of %u KB in %u regions, %u objects)\n", when,
 		(unsigned)( xodk_runtime_get_available_memory_bytes() / 1024 ),
 		(unsigned)( xodk_runtime_get_total_memory_bytes() / 1024 ),
 		(unsigned)( heap.uordblks / 1024 ), (unsigned)( heap.fordblks / 1024 ), (unsigned)( heap.hblkhd / 1024 ),
 		(unsigned)( gpu.used_bytes / 1024 ), (unsigned)( gpu.reserved_bytes / 1024 ), (unsigned)gpu.region_count,
-		(unsigned)gpu.allocation_count );
+		(unsigned)gpu.allocation_count ) );
 }
 
 /*

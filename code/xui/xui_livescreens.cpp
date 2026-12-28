@@ -208,12 +208,20 @@ void LiveSignInScreen::Draw()
 		ui::Rect r = ui::ListRow(view, row);
 		float textY = ui::CentreIn(r, ui::GetTextHeight());
 		ui::AsWrittenScope asWritten;
-		ui::DrawText(r.x + 24, textY, accounts[row].gamertag, row == selected ? LIT : ui::GetTheme().text);
+		ui::DrawText(r.x + 24, textY, accounts[row].gamertag,
+		             accounts[row].elsewhere ? ui::GetTheme().dimText : row == selected ? LIT : ui::GetTheme().text);
+		if (!accounts[row].domain.empty())
+			ui::DrawText(r.x + 24 + ui::MeasureText(accounts[row].gamertag + "  "), textY, "(" + accounts[row].domain + ")", ui::GetTheme().dimText);
 		if (accounts[row].passcode)
 			ui::DrawText(r.x + r.w * 0.6f, textY, "PASS CODE", ui::GetTheme().dimText);
 	}
 	ui::EndList(view);
-	if (!failed.empty())
+	// a profile of another service than the console's cannot sign in: the service would refuse it
+	bool elsewhere = accounts[selected].elsewhere;
+	if (elsewhere)
+		DrawCentredLine(room, room.h - ui::GetTextHeight(), "CAN NOT SIGN IN - CONSOLE SET TO " + xbl::ConsoleDomain() + " SERVICE",
+		                ui::MakeColour(0xE06040));
+	else if (!failed.empty())
 		DrawCentredLine(room, room.h - ui::GetTextHeight(), "NOT SIGNED IN: " + failed, ui::MakeColour(0xE06040));
 
 	if (entering) {
@@ -229,7 +237,10 @@ void LiveSignInScreen::Draw()
 		DrawLegend({HintB("CANCEL")});
 		return;
 	}
-	DrawLegend({HintA("SIGN IN"), HintB("BACK")});
+	if (elsewhere)
+		DrawLegend({HintB("BACK")});
+	else
+		DrawLegend({HintA("SIGN IN"), HintB("BACK")});
 }
 
 void LiveSignInScreen::Press(Button button, bool repeat)
@@ -274,6 +285,10 @@ void LiveSignInScreen::Press(Button button, bool repeat)
 		return;
 	if (button != Button::A)
 		return;
+	if (accounts[selected].elsewhere) {
+		Play(Sound::BUZZ);
+		return;
+	}
 	Play(Sound::SELECT);
 	error.clear();
 	if (accounts[selected].passcode) {
@@ -441,6 +456,7 @@ void LiveFriendsScreen::Enter()
 {
 	selected = 0;
 	choosing = false;
+	confirming = false;
 	typing = false;
 	message.clear();
 }
@@ -488,11 +504,19 @@ void LiveFriendsScreen::OpenActions()
 	} else if (!row.requestSent) {
 		if (row.joinable && row.sameTitle && !row.inviteReceived && !xbl::InSession())
 			add(JOIN, "JOIN THEIR GAME");
-		if (xbl::InSession() && row.online && !row.inviteSent)
+		// an offline friend can be invited too: the invitation waits for them at the service
+		if (xbl::InSession() && !row.inviteSent)
 			add(INVITE, "INVITE TO YOUR GAME");
 	}
-	add(REMOVE, row.requestSent ? "TAKE THE REQUEST BACK" : "REMOVE FRIEND");
+	// the list is not edited over a game: there it is for invitations
+	if (!InGame())
+		add(REMOVE, row.requestSent ? "TAKE THE REQUEST BACK" : "REMOVE FRIEND");
+	if (actions.empty()) {
+		Play(Sound::BUZZ);
+		return;
+	}
 	chosen = row.id;
+	confirmText = row.requestSent ? "TAKE BACK THE REQUEST TO " + row.gamertag + "?" : "REMOVE " + row.gamertag + " AS FRIEND?";
 	actionMenu.selected = 0;
 	choosing = true;
 }
@@ -565,6 +589,21 @@ void LiveFriendsScreen::Draw()
 		ui::DrawKeyboard(ui::PlaceKeyboard(keyboard, screen, 170), keyboard);
 		return;
 	}
+	if (confirming) {
+		// removing a friend is asked again, and NO is the answer a stray press gives
+		DrawVeil(0.6f);
+		ui::Rect screen = ui::GetScreenArea();
+		float height = 40 + 45.0f * 2 + ui::GetTextHeight() + 20;
+		ui::Rect box = DrawScreenFrame(ui::Rect{screen.w / 2 - 260, screen.h / 2 - height / 2, 520, height});
+		{
+			ui::AsWrittenScope asWritten;
+			ui::DrawCentredText(box.x + box.w / 2, box.y, confirmText, LIT);
+		}
+		ui::DrawMenu(ui::Rect{box.x + 70, box.y + ui::GetTextHeight() + 20, box.w - 140, box.h - ui::GetTextHeight() - 20}, {"NO", "YES"},
+		             confirmMenu, 30);
+		DrawLegend({HintA("SELECT"), HintB("BACK")});
+		return;
+	}
 	if (choosing) {
 		DrawVeil(0.6f);
 		ui::Rect screen = ui::GetScreenArea();
@@ -595,6 +634,26 @@ void LiveFriendsScreen::Press(Button button, bool repeat)
 		}
 		return;
 	}
+	if (confirming) {
+		switch (ui::PressMenu(confirmMenu, 2, button, repeat)) {
+		case ui::MenuResult::MOVED:
+			Play(Sound::MOVE);
+			return;
+		case ui::MenuResult::CANCELLED:
+			Play(Sound::BACK);
+			confirming = false;
+			return;
+		case ui::MenuResult::CHOSEN:
+			confirming = false;
+			if (confirmMenu.selected == 1)
+				Do(REMOVE);
+			else
+				Play(Sound::BACK);
+			return;
+		default:
+			return;
+		}
+	}
 	if (choosing) {
 		switch (ui::PressMenu(actionMenu, static_cast<int>(actions.size()), button, repeat)) {
 		case ui::MenuResult::MOVED:
@@ -606,6 +665,12 @@ void LiveFriendsScreen::Press(Button button, bool repeat)
 			return;
 		case ui::MenuResult::CHOSEN:
 			choosing = false;
+			if (actions[actionMenu.selected] == REMOVE) {
+				Play(Sound::SELECT);
+				confirming = true;
+				confirmMenu.selected = 0;
+				return;
+			}
 			Do(actions[actionMenu.selected]);
 			return;
 		default:

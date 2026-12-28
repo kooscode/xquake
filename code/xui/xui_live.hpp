@@ -19,6 +19,8 @@ struct Account {
 	uint64_t id;
 	std::string gamertag;
 	bool passcode;   // signs in only with its four inputs
+	std::string domain;   // the service the account is for ("xb.live", "insignia.live"); empty if not known
+	bool elsewhere;       // the account is for another service than the one the console is set to: it will be refused
 };
 
 // The four inputs of a pass code, as an account stores them
@@ -27,6 +29,8 @@ enum PasscodeInput : uint8_t { PASS_UP = 1, PASS_DOWN, PASS_LEFT, PASS_RIGHT, PA
 // The accounts on the console's hard disk, read again by ReadAccounts (it reads the disk)
 void ReadAccounts();
 const std::vector<Account> &Accounts();
+// The domain of the service the console is set to; empty if the console stores no account of its own yet
+const std::string &ConsoleDomain();
 bool CheckPasscode(size_t account, const uint8_t inputs[4]);
 // Starts signing the account in; false with why when it could not start
 bool SignIn(size_t account, const uint8_t passcode[4], std::string *why);
