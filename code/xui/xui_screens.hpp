@@ -5,6 +5,7 @@
 #pragma once
 
 #include "xui_local.hpp"
+#include "xui_messages.hpp"
 
 namespace xui {
 
@@ -169,7 +170,7 @@ private:
 	std::string message;
 };
 
-// The player's friends: joining and inviting them, their requests, adding one by gamertag.
+// The player's friends (joining and inviting them, their requests, adding one by gamertag) and the inbox, in two tabs.
 class LiveFriendsScreen : public Screen {
 public:
 	void Enter() override;
@@ -179,11 +180,22 @@ public:
 	bool Typing() const override { return typing; }
 
 private:
-	enum Action { JOIN, INVITE, ACCEPT_INVITE, DECLINE_INVITE, ACCEPT_REQUEST, DECLINE_REQUEST, REMOVE };
+	enum Action { JOIN, INVITE, ACCEPT_INVITE, DECLINE_INVITE, ACCEPT_REQUEST, DECLINE_REQUEST, MESSAGES, REMOVE };
 	void OpenActions();
 	void Do(Action action);
+	void OpenChat(uint64_t user, const std::string &name);
+	void DrawFriends(const ui::Rect &room);
+	void DrawInbox(const ui::Rect &room);
+	void PressInbox(Button button);
+	int tab = 0;                 // 0 the friends, 1 the inbox
+	ui::TabsState tabs;
+	bool returning = false;      // back from a chat: the tab and the row stay
 	int selected = 0;
 	ui::ListState list;
+	int inboxRow = 0;
+	ui::ListState inboxList;
+	uint64_t deleting = 0;       // whose chat the question is about
+	Question question;           // leaving the game to join, deleting a chat
 	bool choosing = false;       // the actions for the selected friend
 	uint64_t chosen = 0;         // that friend's ID
 	std::vector<Action> actions;
@@ -195,6 +207,67 @@ private:
 	bool typing = false;
 	ui::KeyboardState keyboard;
 	ui::TextBoxState gamertag;
+	std::string message;
+};
+
+// The messages with one player: an invitation to answer, writing one, deleting one.
+class LiveChatScreen : public Screen {
+public:
+	void Open(uint64_t who, const std::string &name);   // before the screen is shown
+	void Enter() override;
+	void Draw() override;
+	void Press(Button button, bool repeat) override;
+	bool Fullscreen() const override;
+	bool Typing() const override { return typing; }
+
+private:
+	// A line as drawn: broken to the bubble's width, with its height
+	struct Bubble {
+		int line = -1;           // into lines; -1: the player's invitation
+		std::vector<std::string> text;
+		std::string under;
+		float width = 0, height = 0;
+	};
+	bool Invited() const;
+	void Build(float width);
+	uint64_t user = 0;
+	std::string gamertag;
+	std::vector<xbl::ChatLine> lines;
+	std::vector<Bubble> bubbles;
+	uint32_t revision = 0;       // the messages' as last built
+	float builtWidth = 0;
+	bool builtInvited = false;
+	int focus = 0;               // a bubble, or the button under them (the number of bubbles)
+	float scroll = 0;
+	bool typing = false;
+	ui::KeyboardState keyboard;
+	ui::TextBoxState draft;
+	Question question;           // leaving the game to join
+	std::string message;
+};
+
+// One message to several friends.
+class LiveComposeScreen : public Screen {
+public:
+	void Enter() override;
+	void Draw() override;
+	void Press(Button button, bool repeat) override;
+	bool Fullscreen() const override;
+	bool Typing() const override { return typing; }
+
+private:
+	struct Row {
+		uint64_t id;
+		std::string gamertag;
+		bool ticked;
+	};
+	int Ticked() const;
+	std::vector<Row> rows;
+	int selected = 0;
+	ui::ListState list;
+	bool typing = false;
+	ui::KeyboardState keyboard;
+	ui::TextBoxState draft;
 	std::string message;
 };
 
@@ -260,7 +333,7 @@ public:
 	bool Fullscreen() const override { return false; }
 
 private:
-	enum Item { RESUME, JOIN, RED, BLUE, SPECTATE, ADD_BOT, INVITE, OPTIONS, RESTART, LEAVE };
+	enum Item { RESUME, JOIN, RED, BLUE, SPECTATE, ADD_BOT, FRIENDS, OPTIONS, RESTART, LEAVE };
 	std::vector<Item> items;
 	std::vector<std::string> labels;
 	ui::MenuState menu;

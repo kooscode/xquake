@@ -61,10 +61,11 @@ typedef struct sfx_s {
 	int				lastTimeUsed;
 	struct sfx_s	*next;
 #ifdef XODK
-	// with hardware voices (snd_apu.c): the whole sound in one block, 16-bit, at its own rate
-	short			*apuSamples;
+	// with hardware voices (snd_apu.c): the whole sound in one block, 16-bit or Xbox ADPCM, at its own rate
+	void			*apuSamples;
 	int				apuBytes;
 	int				apuRate;
+	qboolean		apuAdpcm;
 #endif
 } sfx_t;
 

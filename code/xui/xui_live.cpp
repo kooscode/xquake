@@ -12,6 +12,7 @@
 #include <cctype>
 #include <cstdio>
 #include <cstring>
+#include <deque>
 #include <optional>
 #include <span>
 
@@ -21,6 +22,7 @@
 #include <xodk/live/sessions.hpp>
 
 #include "xui_local.hpp"
+#include "xui_messages.hpp"
 
 namespace xui::xbl {
 
@@ -33,7 +35,8 @@ constexpr uint32_t TITLE_ID = 0x58510001;
 constexpr uint32_t SEARCH_QUERY = 1;        // the service knows no query of xquake's: it answers with its sessions
 constexpr size_t MAX_GAMES = 16;
 constexpr int MAX_LIVE_PLAYERS = 8;
-constexpr int NOTICE_MILLISECONDS = 6000;
+constexpr size_t MAX_NOTICES = 8;           // waiting to be shown; the oldest go first
+constexpr int RECENT_MILLISECONDS = 15000;  // how long the pause menu opens on what arrived
 
 // What a host tells searching consoles with its answers to their probes: the game as the games list shows it, and
 // the port its server listens on
@@ -62,8 +65,13 @@ std::string consoleDomain;   // the service the console is set to
 std::string signingDomain;   // the other service's domain, when the account signing in is not this service's
 std::string failure;
 std::string gamertag;
-std::string notice;
-int noticeAt = 0;
+std::string domain;              // the signed-in account's
+bool passcodeUsed = false;       // and whether it has a pass code
+std::deque<Notice> notices;
+Arrival recentArrival = Arrival::NONE;
+int recentArrivalAt = 0;
+bool automaticChecked = false;   // the account that signs in by itself was looked for
+bool signingInByItself = false;
 bool started = false;            // the first StartSignIn was made: Live's calls answer
 bool inviteChecked = false;
 live::SessionId pendingInvite{}; // the session of an invitation accepted before xquake started
@@ -103,11 +111,29 @@ size_t lookupFirst = 0, lookupCount = 0;
 std::vector<FriendRow> friends;
 std::array<live::Friend, live::MAX_FRIENDS> friendList;
 size_t friendCount = 0;
+struct Asking {                  // a request or an invitation that waits for the player's answer
+	uint64_t id;
+	bool invite;
+	uint64_t time;
+	bool operator==(const Asking &) const = default;
+};
+std::vector<Asking> asking;
+std::optional<live::SessionId> joinNext;   // the session to join once this console has left its game
+int joinNextAt = 0;
+bool publishedLocal = false;     // the friends see the player in a game that is not on Xbox Live
 bool nameTaken = false;
 
 bool IsZero(const live::SessionId &id)
 {
 	return std::all_of(id.bytes.begin(), id.bytes.end(), [](uint8_t b) { return b == 0; });
+}
+
+// The same but for the letters' case
+bool SameDomain(const std::string &a, const std::string &b)
+{
+	return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [](char x, char y) {
+		return std::tolower(static_cast<unsigned char>(x)) == std::tolower(static_cast<unsigned char>(y));
+	});
 }
 
 std::string Describe(live::Result result)
@@ -543,18 +569,27 @@ void ReadFriends()
 		row.sameTitle = f.titleId == TITLE_ID;
 		friends.push_back(row);
 	}
+	// what was not there before is told of: after a sign-in what came while the player was away, then each as it comes
+	std::vector<Asking> now;
+	for (size_t n = 0; n < friendCount; n++) {
+		const live::Friend &f = friendList[n];
+		auto look = [&](bool invite, uint64_t time, const char *text) {
+			Asking one{f.id, invite, time};
+			now.push_back(one);
+			if (std::find(asking.begin(), asking.end(), one) == asking.end())
+				Arrived(Arrival::FRIEND, std::string(f.gamertag.data()) + text);
+		};
+		if (f.requestReceived)
+			look(false, 0, " WANTS TO BE YOUR FRIEND");
+		if (f.inviteReceived)
+			look(true, f.inviteTime, f.titleId == TITLE_ID || f.titleId == 0 ? " INVITES YOU TO A GAME" : " INVITES YOU TO ANOTHER GAME");
+	}
+	asking = std::move(now);
 }
 
 void InviteReceived()
 {
 	ReadFriends();
-	for (const FriendRow &row : friends) {
-		if (row.inviteReceived) {
-			SetNotice(row.gamertag + " INVITES YOU TO A GAME");
-			xe_PlaySound("sound/misc/menu2.wav");
-			break;
-		}
-	}
 	live::AcknowledgeNewInvite(0);
 }
 
@@ -568,6 +603,9 @@ void SignedIn()
 	if (watching != live::Result::SUCCESS)
 		Log("the friends list", watching);
 	ReadFriends();
+	StartMessages();
+	signingInByItself = false;
+	SetNotice(gamertag + " SIGNED IN");
 	char line[160];
 	live::ConnectionInfo connection = live::GetConnectionInfo();
 	std::snprintf(line, sizeof(line), "Xbox Live: signed in as %s (NAT %s, seen at %u.%u.%u.%u:%u)\n", gamertag.c_str(),
@@ -598,6 +636,10 @@ void SignInEnded(live::Result why)
 	found.clear();
 	RebuildGames();
 	friends.clear();
+	asking.clear();
+	joinNext.reset();
+	publishedLocal = false;
+	StopMessages();
 	GiveNameBack();
 	xe_CvarSet("sv_maxRate", "0");
 	if (why != live::Result::SUCCESS) {
@@ -605,9 +647,12 @@ void SignInEnded(live::Result why)
 		if (!signingDomain.empty())
 			failure += " (THIS PROFILE IS FOR " + signingDomain + ")";
 		Log("the sign-in ended", why);
-		if (wasPlaying || GetState() == State::SIGNED_OUT)
+		if (signingInByItself)
+			SetNotice("NOT SIGNED IN: " + failure);
+		else if (wasPlaying || GetState() == State::SIGNED_OUT)
 			SetNotice("XBOX LIVE: " + failure);
 	}
+	signingInByItself = false;
 }
 
 // An invitation to xquake that the player accepted in another title or the dashboard: sign that player in and join
@@ -630,16 +675,105 @@ void TakeInvite()
 	}
 }
 
+// The account as the settings name it: "gamertag@domain"
+std::string AddressOf(const std::string &name, const std::string &service)
+{
+	return name + "@" + service;
+}
+
+// The accounts that sign in by themselves, one of each service, as the settings keep them: "one@xb.live;two@..."
+std::vector<std::string> AutomaticAddresses()
+{
+	std::vector<std::string> list;
+	std::string kept = xe_CvarString("xbl_autoSignIn");
+	for (size_t at = 0; at < kept.size();) {
+		size_t end = std::min(kept.find(';', at), kept.size());
+		if (end > at)
+			list.push_back(kept.substr(at, end - at));
+		at = end + 1;
+	}
+	return list;
+}
+
+bool IsAutomatic(const std::string &address)
+{
+	std::vector<std::string> list = AutomaticAddresses();
+	return std::any_of(list.begin(), list.end(), [&](const std::string &one) { return SameDomain(one, address); });
+}
+
+// The account in the place of its service's one (automatic), or without it
+void SetAutomatic(const std::string &name, const std::string &service, bool automatic)
+{
+	std::string kept;
+	for (const std::string &one : AutomaticAddresses())
+		if (!SameDomain(one.substr(one.rfind('@') + 1), service))
+			kept += (kept.empty() ? "" : ";") + one;
+	if (automatic)
+		kept += (kept.empty() ? "" : ";") + AddressOf(name, service);
+	xe_CvarSet("xbl_autoSignIn", kept.c_str());
+}
+
+// Signs in the account that does so by itself, once, when the network is up after the start
+void SignInByItself()
+{
+	std::string wanted = xe_CvarString("xbl_autoSignIn");
+	if (wanted.empty() || started || *xe_CvarString("xbl_auto"))
+		return;
+	ReadAccounts();
+	for (size_t n = 0; n < accounts.size(); n++) {
+		if (accounts[n].passcode || accounts[n].elsewhere || !SignsInAutomatically(n))
+			continue;
+		uint8_t none[4] = {};
+		std::string why;
+		signingInByItself = SignIn(n, none, &why);
+		if (!signingInByItself)
+			SetNotice("NOT SIGNED IN: " + why);
+		return;
+	}
+}
+
+// Leaves the game this console is in, if any, and then joins the session
+void JoinSession(const live::SessionId &session)
+{
+	joinNext = session;
+	joinNextAt = xe_Milliseconds();
+	if (InAnyGame())
+		xe_Command("disconnect\n");
+}
+
+void StepJoinNext(int now)
+{
+	if (!joinNext)
+		return;
+	if (now - joinNextAt > 30000) {
+		joinNext.reset();
+		SetNotice("XBOX LIVE: NOT JOINED");
+		return;
+	}
+	// the game is left, its session with it, and the menus are back in their colours
+	if (InAnyGame() || creating || searchRunning || MenuColoursPending())
+		return;
+	live::SessionId session = *joinNext;
+	joinNext.reset();
+	std::string why;
+	if (!StartSearchFor(SearchFor::JOIN, &session, &why))
+		SetNotice("XBOX LIVE: NOT JOINED (" + why + ")");
+}
+
+// In a game that is not on Xbox Live the friends see the player playing, with nothing to join
+void StepLocalGame()
+{
+	bool local = xe_ConnectionState() == XE_CA_ACTIVE && !hosting && !creating && !hostWantedAt && !joined;
+	if (local == publishedLocal)
+		return;
+	publishedLocal = local;
+	if (!hosting && !joined)
+		PublishState(local, live::SessionId{});
+}
+
 }  // namespace
 
 // --- The sign-in
-
-static bool SameDomain(const std::string &a, const std::string &b)
-{
-	return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [](char x, char y) {
-		return std::tolower(static_cast<unsigned char>(x)) == std::tolower(static_cast<unsigned char>(y));
-	});
-}
 
 // The accounts of the service the console is set to come first, in the order the console gives (last signed in
 // first): the same gamertag can be stored for two services, and another service's account is refused
@@ -720,6 +854,8 @@ bool SignIn(size_t account, const uint8_t passcode[4], std::string *why)
 	started = true;
 	failure.clear();
 	gamertag = accounts[account].gamertag;
+	domain = accounts[account].domain;
+	passcodeUsed = accounts[account].passcode;
 	signingDomain = accounts[account].elsewhere ? accounts[account].domain : std::string();
 	return true;
 }
@@ -732,8 +868,35 @@ void SignOut()
 		xe_Command("disconnect\n");
 	StopHosting();
 	LeaveJoined();
+	StopMessages();
 	live::StopWatchingFriends(0);
 	live::SignOut();
+}
+
+bool SignsInAutomatically(size_t account)
+{
+	return account < accounts.size() && IsAutomatic(AddressOf(accounts[account].gamertag, accounts[account].domain));
+}
+
+bool SetSignsInAutomatically(size_t account, bool automatic)
+{
+	if (account >= accounts.size() || (automatic && accounts[account].passcode))
+		return false;
+	SetAutomatic(accounts[account].gamertag, accounts[account].domain, automatic);
+	return true;
+}
+
+bool SignsInAutomatically()
+{
+	return !gamertag.empty() && IsAutomatic(AddressOf(gamertag, domain));
+}
+
+bool SetSignsInAutomatically(bool automatic)
+{
+	if (gamertag.empty() || (automatic && passcodeUsed))
+		return false;
+	SetAutomatic(gamertag, domain, automatic);
+	return true;
 }
 
 State GetState()
@@ -756,6 +919,11 @@ std::string FailureText()
 std::string Gamertag()
 {
 	return gamertag;
+}
+
+const std::string &Domain()
+{
+	return domain;
 }
 
 const char *NatText()
@@ -836,6 +1004,10 @@ void Frame()
 		inviteChecked = true;
 		TakeInvite();
 	}
+	if (inviteChecked && !automaticChecked) {
+		automaticChecked = true;
+		SignInByItself();
+	}
 	StepAutomation(xe_Milliseconds());
 	if (!started)
 		return;
@@ -843,6 +1015,7 @@ void Frame()
 	live::Update();
 	live::Event event;
 	while (live::NextEvent(&event)) {
+		MessagesEvent(event);
 		switch (event.kind) {
 		case live::EventKind::SIGNED_IN: SignedIn(); break;
 		case live::EventKind::SIGN_IN_ENDED: SignInEnded(event.result); break;
@@ -893,19 +1066,48 @@ void Frame()
 		return;
 	StepHosting(now);
 	StepJoined(now);
+	StepJoinNext(now);
+	StepLocalGame();
+	StepMessages();
 }
 
-std::string Notice()
+static void AddNotice(Arrival what, const std::string &text)
 {
-	if (notice.empty() || xe_Milliseconds() - noticeAt > NOTICE_MILLISECONDS)
-		return {};
-	return notice;
+	if (notices.size() >= MAX_NOTICES)
+		notices.pop_front();
+	notices.push_back(Notice{text, what});
+}
+
+bool TakeNotice(Notice *notice)
+{
+	if (notices.empty())
+		return false;
+	*notice = std::move(notices.front());
+	notices.pop_front();
+	return true;
 }
 
 void SetNotice(const std::string &text)
 {
-	notice = text;
-	noticeAt = xe_Milliseconds();
+	AddNotice(Arrival::NONE, text);
+}
+
+void Arrived(Arrival what, const std::string &text)
+{
+	AddNotice(what, text);
+	recentArrival = what;
+	recentArrivalAt = xe_Milliseconds();
+	xe_PlaySound("sound/misc/menu2.wav");
+}
+
+Arrival RecentArrival()
+{
+	return xe_Milliseconds() - recentArrivalAt < RECENT_MILLISECONDS ? recentArrival : Arrival::NONE;
+}
+
+int Waiting()
+{
+	return static_cast<int>(asking.size()) + UnreadMessages();
 }
 
 // --- Hosting and joining
@@ -981,6 +1183,11 @@ const std::vector<FriendRow> &Friends()
 	return friends;
 }
 
+bool InAnyGame()
+{
+	return hosting || joined || xe_ConnectionState() > XE_CA_DISCONNECTED;
+}
+
 static const live::Friend *FriendAt(size_t row)
 {
 	return row < friendCount && row < friends.size() && friendList[row].id == friends[row].id ? &friendList[row] : nullptr;
@@ -996,13 +1203,8 @@ bool JoinFriend(size_t row, std::string *why)
 			*why = "NOT PLAYING XQUAKE";
 		return false;
 	}
-	if (hosting || joined) {
-		if (why)
-			*why = "LEAVE THE GAME FIRST";
-		return false;
-	}
-	live::SessionId session = f->session;
-	return StartSearchFor(SearchFor::JOIN, &session, why);
+	JoinSession(f->session);
+	return true;
 }
 
 bool InviteFriend(size_t row, std::string *why)
@@ -1028,11 +1230,6 @@ bool AnswerInvite(size_t row, bool accept, std::string *why)
 	const live::Friend *f = FriendAt(row);
 	if (!f)
 		return false;
-	if (accept && f->titleId == TITLE_ID && (hosting || joined)) {
-		if (why)
-			*why = "LEAVE THE GAME FIRST";
-		return false;
-	}
 	live::SessionId session = f->session;   // read before the answer, which clears it
 	bool here = f->titleId == TITLE_ID || f->titleId == 0;
 	live::Result result = live::AnswerInvite(0, f->id, accept ? live::InviteAnswer::ACCEPT : live::InviteAnswer::DECLINE);
@@ -1045,7 +1242,8 @@ bool AnswerInvite(size_t row, bool accept, std::string *why)
 		SetNotice("ACCEPTED: START THAT GAME TO JOIN");
 		return true;
 	}
-	return StartSearchFor(SearchFor::JOIN, &session, why);
+	JoinSession(session);
+	return true;
 }
 
 bool AnswerRequest(size_t row, bool accept, std::string *why)

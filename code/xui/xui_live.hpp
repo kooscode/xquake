@@ -35,9 +35,15 @@ bool CheckPasscode(size_t account, const uint8_t inputs[4]);
 // Starts signing the account in; false with why when it could not start
 bool SignIn(size_t account, const uint8_t passcode[4], std::string *why);
 void SignOut();
+// The account that signs in by itself when xquake starts (one of each service, without a pass code; none at first)
+bool SignsInAutomatically(size_t account);
+bool SetSignsInAutomatically(size_t account, bool automatic);   // false for an account with a pass code
+bool SignsInAutomatically();                                    // the same for the player signed in
+bool SetSignsInAutomatically(bool automatic);
 State GetState();
 std::string FailureText();       // why the sign-in failed or ended
 std::string Gamertag();          // the signed-in player's
+const std::string &Domain();     // the domain of the account signed in
 const char *NatText();
 bool HasFriendRequest();
 bool HasInvite();
@@ -45,9 +51,20 @@ bool HasInvite();
 // One step, each frame of the client, menus up or not
 void Frame();
 
-// A line for the player (a friend's invitation, the host lost), shown for a few seconds; "" when none
-std::string Notice();
+// What came for the player, which the friends screen answers
+enum class Arrival { NONE, FRIEND, MESSAGE };
+struct Notice {
+	std::string text;
+	Arrival arrival = Arrival::NONE;
+};
+// The next line for the player (a message, a friend's invitation, the host lost), over the menus and the game; false
+// when none waits
+bool TakeNotice(Notice *notice);
 void SetNotice(const std::string &text);
+void Arrived(Arrival what, const std::string &text);   // the same with a sound, and RecentArrival says so for a while
+Arrival RecentArrival();
+// The friend requests, the invitations and the unread messages that wait
+int Waiting();
 
 // --- Hosting and joining
 
@@ -89,6 +106,8 @@ struct FriendRow {
 };
 
 const std::vector<FriendRow> &Friends();
+// A join leaves the game the player is in: the screens ask first
+bool InAnyGame();
 // Each returns false with why when it could not start
 bool JoinFriend(size_t row, std::string *why);        // a joinable friend's game
 bool InviteFriend(size_t row, std::string *why);      // into this console's session

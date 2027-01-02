@@ -5,6 +5,7 @@
 
 #include "xui_local.hpp"
 #include "xui_effects.hpp"
+#include "xui_live.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -684,6 +685,26 @@ void DrawScreenTitle(std::string_view title, std::string_view subtitle)
 	ui::FillAcross(ui::Rect{x, lineY, screen.w - 2 * x, 2}, ui::FadeColour(EMBER, 0.9f), ui::FadeColour(EMBER, 0));
 	if (!subtitle.empty())
 		ui::DrawText(x + width + 16, TITLE_TOP + TITLE_HEIGHT - ui::GetTextHeight() - 2, subtitle, DUST);
+}
+
+void DrawLiveCorner()
+{
+	xbl::State state = xbl::GetState();
+	bool in = state == xbl::State::SIGNED_IN;
+	float right = ui::GetScreenArea().w - 36;
+	float y = TITLE_TOP + 2;
+	auto draw = [&](const std::string &text, ui::Colour colour) {
+		ui::DrawText(right - ui::MeasureText(text), y, text, colour);
+		y += ui::GetTextHeight() + 4;
+	};
+	ui::AsWrittenScope asWritten;
+	int waiting = in ? xbl::Waiting() : 0;
+	draw(waiting ? "LIVE - " + std::to_string(waiting) + " NEW" : std::string("LIVE"),
+	     waiting ? ui::MakeColour(0xE8A040) : in ? EMBER_LIGHT : ui::GetTheme().dimText);
+	if (in)
+		draw("(" + xbl::Gamertag() + (xbl::Domain().empty() ? "" : "@" + xbl::Domain()) + ")", ui::GetTheme().text);
+	else
+		draw(state == xbl::State::SIGNING_IN ? "(SIGNING IN...)" : "(INACTIVE)", ui::GetTheme().dimText);
 }
 
 ui::Rect GetContentArea()

@@ -1779,6 +1779,7 @@ extern qboolean	nv2a_modelOn;
 extern qboolean	nv2a_modelDraw;
 extern qboolean	nv2a_modelLightsDrawn;
 void		NV2A_FlushBump( void );
+void		NV2A_FlushForUnit1( qboolean bump );
 qboolean	NV2A_BeginBump( void );
 void		NV2A_EndBump( void );
 void		NV2A_BumpDlights( void );

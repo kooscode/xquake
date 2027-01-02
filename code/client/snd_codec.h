@@ -35,10 +35,14 @@ typedef struct snd_info_s
 	int samples;
 	int size;
 	int dataofs;
+#ifdef XODK
+	qboolean adpcm;	// the data is Xbox ADPCM (snd_codec_wav.c); width is then that of the samples it holds
+#endif
 } snd_info_t;
 
 #ifdef XODK
 struct sfx_s;
+qboolean S_APU_Active( void );
 qboolean S_APU_LoadSound( struct sfx_s *sfx, const snd_info_t *info, const byte *data );
 #endif
 

@@ -5,6 +5,7 @@
 
 #include "xui_screens.hpp"
 #include "xui_live.hpp"
+#include "xui_messages.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -72,6 +73,11 @@ void DrawLiveStatus(const ui::Rect &room)
 	}
 	if (xbl::HasFriendRequest()) {
 		ui::DrawText(room.x + 4, y, "A FRIEND REQUEST WAITS", ui::MakeColour(0xE8A040));
+		y += line;
+	}
+	if (int unread = xbl::UnreadMessages()) {
+		std::snprintf(text, sizeof(text), unread == 1 ? "%d UNREAD MESSAGE" : "%d UNREAD MESSAGES", unread);
+		ui::DrawText(room.x + 4, y, text, ui::MakeColour(0xE8A040));
 		y += line;
 	}
 	if (xbl::Hosting())
@@ -214,6 +220,8 @@ void LiveSignInScreen::Draw()
 			ui::DrawText(r.x + 24 + ui::MeasureText(accounts[row].gamertag + "  "), textY, "(" + accounts[row].domain + ")", ui::GetTheme().dimText);
 		if (accounts[row].passcode)
 			ui::DrawText(r.x + r.w * 0.6f, textY, "PASS CODE", ui::GetTheme().dimText);
+		if (xbl::SignsInAutomatically(static_cast<size_t>(row)))
+			ui::DrawText(r.x + r.w * 0.6f, textY, "SIGNS IN BY ITSELF", ui::MakeColour(0xE8A040));
 	}
 	ui::EndList(view);
 	// a profile of another service than the console's cannot sign in: the service would refuse it
@@ -239,8 +247,10 @@ void LiveSignInScreen::Draw()
 	}
 	if (elsewhere)
 		DrawLegend({HintB("BACK")});
-	else
+	else if (accounts[selected].passcode)
 		DrawLegend({HintA("SIGN IN"), HintB("BACK")});
+	else
+		DrawLegend({HintA("SIGN IN"), HintX(xbl::SignsInAutomatically(static_cast<size_t>(selected)) ? "AUTO SIGN IN: ON" : "AUTO SIGN IN: OFF"), HintB("BACK")});
 }
 
 void LiveSignInScreen::Press(Button button, bool repeat)
@@ -283,6 +293,12 @@ void LiveSignInScreen::Press(Button button, bool repeat)
 		return;
 	if (MoveInList(button, static_cast<int>(accounts.size()), &selected))
 		return;
+	if (button == Button::X) {
+		size_t account = static_cast<size_t>(selected);
+		bool set = !accounts[selected].elsewhere && xbl::SetSignsInAutomatically(account, !xbl::SignsInAutomatically(account));
+		Play(set ? Sound::SELECT : Sound::BUZZ);
+		return;
+	}
 	if (button != Button::A)
 		return;
 	if (accounts[selected].elsewhere) {
@@ -303,7 +319,7 @@ void LiveSignInScreen::Press(Button button, bool repeat)
 
 // --- Xbox Live's menu
 
-enum LiveItem { LIVE_QUICK, LIVE_FIND, LIVE_HOST, LIVE_FRIENDS_ITEM, LIVE_SIGN_OUT, LIVE_COUNT };
+enum LiveItem { LIVE_QUICK, LIVE_FIND, LIVE_HOST, LIVE_FRIENDS_ITEM, LIVE_AUTOMATIC, LIVE_SIGN_OUT, LIVE_COUNT };
 
 void LiveScreen::Enter()
 {
@@ -328,7 +344,10 @@ void LiveScreen::Draw()
 	}
 	ui::Rect left, right;
 	DrawSplitFrames(GetContentArea(), 0.46f, &left, &right);
-	ui::DrawMenu(left, {"QUICK MATCH", "FIND A GAME", "HOST A GAME", "FRIENDS", "SIGN OUT"}, menu, 30);
+	int waiting = xbl::Waiting();
+	std::string friendsLabel = waiting ? "FRIENDS  " + std::to_string(waiting) : "FRIENDS";
+	ui::DrawMenu(left, {"QUICK MATCH", "FIND A GAME", "HOST A GAME", friendsLabel.c_str(),
+	                    xbl::SignsInAutomatically() ? "AUTO SIGN IN  ON" : "AUTO SIGN IN  OFF", "SIGN OUT"}, menu, 30);
 	DrawLiveStatus(right);
 	if (quickMatch)
 		ui::DrawText(right.x + 4, right.y + right.h - ui::GetTextHeight(), "LOOKING FOR A GAME...", LIT);
@@ -370,6 +389,12 @@ void LiveScreen::Press(Button button, bool repeat)
 		return;
 	case LIVE_FRIENDS_ITEM:
 		Push(ScreenId::LIVE_FRIENDS);
+		return;
+	case LIVE_AUTOMATIC:
+		if (!xbl::SetSignsInAutomatically(!xbl::SignsInAutomatically())) {
+			Play(Sound::BUZZ);
+			message = "NOT WITH A PASS CODE";
+		}
 		return;
 	case LIVE_SIGN_OUT:
 		xbl::SignOut();
@@ -442,262 +467,6 @@ void LiveGamesScreen::Press(Button button, bool repeat)
 		Play(Sound::BUZZ);
 		if (message.empty())
 			message = "NOT JOINED";
-	}
-}
-
-// --- The friends
-
-bool LiveFriendsScreen::Fullscreen() const
-{
-	return !InGame();
-}
-
-void LiveFriendsScreen::Enter()
-{
-	selected = 0;
-	choosing = false;
-	confirming = false;
-	typing = false;
-	message.clear();
-}
-
-static const char *FriendStatus(const xbl::FriendRow &row)
-{
-	if (row.inviteReceived)
-		return "INVITES YOU TO A GAME";
-	if (row.requestReceived)
-		return "WANTS TO BE A FRIEND";
-	if (row.requestSent)
-		return "REQUEST SENT";
-	if (row.inviteAccepted)
-		return "ACCEPTED YOUR INVITATION";
-	if (row.inviteRejected)
-		return "DECLINED YOUR INVITATION";
-	if (row.inviteSent)
-		return "INVITED";
-	if (!row.online)
-		return "OFFLINE";
-	if (row.sameTitle)
-		return row.joinable ? "PLAYING XQUAKE: JOINABLE" : row.playing ? "PLAYING XQUAKE" : "IN XQUAKE";
-	return row.playing ? "PLAYING ANOTHER GAME" : "ONLINE";
-}
-
-void LiveFriendsScreen::OpenActions()
-{
-	const std::vector<xbl::FriendRow> &friends = xbl::Friends();
-	if (selected < 0 || selected >= static_cast<int>(friends.size()))
-		return;
-	const xbl::FriendRow &row = friends[selected];
-	actions.clear();
-	actionLabels.clear();
-	auto add = [this](Action action, const char *label) {
-		actions.push_back(action);
-		actionLabels.emplace_back(label);
-	};
-	if (row.inviteReceived) {
-		add(ACCEPT_INVITE, "JOIN THE GAME");
-		add(DECLINE_INVITE, "DECLINE");
-	}
-	if (row.requestReceived) {
-		add(ACCEPT_REQUEST, "ACCEPT");
-		add(DECLINE_REQUEST, "DECLINE");
-	} else if (!row.requestSent) {
-		if (row.joinable && row.sameTitle && !row.inviteReceived && !xbl::InSession())
-			add(JOIN, "JOIN THEIR GAME");
-		// an offline friend can be invited too: the invitation waits for them at the service
-		if (xbl::InSession() && !row.inviteSent)
-			add(INVITE, "INVITE TO YOUR GAME");
-	}
-	// the list is not edited over a game: there it is for invitations
-	if (!InGame())
-		add(REMOVE, row.requestSent ? "TAKE THE REQUEST BACK" : "REMOVE FRIEND");
-	if (actions.empty()) {
-		Play(Sound::BUZZ);
-		return;
-	}
-	chosen = row.id;
-	confirmText = row.requestSent ? "TAKE BACK THE REQUEST TO " + row.gamertag + "?" : "REMOVE " + row.gamertag + " AS FRIEND?";
-	actionMenu.selected = 0;
-	choosing = true;
-}
-
-void LiveFriendsScreen::Do(Action action)
-{
-	// the list may have changed under the menu: the friend chosen, by ID
-	const std::vector<xbl::FriendRow> &friends = xbl::Friends();
-	size_t row = 0;
-	while (row < friends.size() && friends[row].id != chosen)
-		row++;
-	if (row == friends.size())
-		return;
-	bool done = false;
-	message.clear();
-	switch (action) {
-	case JOIN: done = xbl::JoinFriend(row, &message); if (done) message = "JOINING..."; break;
-	case INVITE: done = xbl::InviteFriend(row, &message); if (done) message = "INVITED"; break;
-	case ACCEPT_INVITE: done = xbl::AnswerInvite(row, true, &message); if (done) message = "JOINING..."; break;
-	case DECLINE_INVITE: done = xbl::AnswerInvite(row, false, &message); break;
-	case ACCEPT_REQUEST: done = xbl::AnswerRequest(row, true, &message); break;
-	case DECLINE_REQUEST: done = xbl::AnswerRequest(row, false, &message); break;
-	case REMOVE: done = xbl::RemoveFriend(row, &message); break;
-	}
-	Play(done ? Sound::SELECT : Sound::BUZZ);
-	if (!done && message.empty())
-		message = "NOT DONE";
-}
-
-void LiveFriendsScreen::Draw()
-{
-	if (InGame())
-		DrawVeil(0.6f);
-	else
-		DrawBackdrop();
-	DrawScreenTitle("XBOX LIVE", "FRIENDS");
-	ui::Rect room = DrawScreenFrame(GetContentArea());
-	if (xbl::GetState() != xbl::State::SIGNED_IN) {
-		DrawCentredLine(room, 80, "NOT SIGNED IN", ui::GetTheme().dimText);
-		DrawLegend({HintB("BACK")});
-		return;
-	}
-	const std::vector<xbl::FriendRow> &friends = xbl::Friends();
-	int rows = static_cast<int>(friends.size());
-	selected = std::clamp(selected, 0, std::max(rows - 1, 0));
-	ui::ListView view = ui::BeginList(ui::Rect{room.x, room.y, room.w, room.h - 30}, rows, 28, selected, list);
-	for (int row = 0; row < rows; row++) {
-		if (!ui::IsRowVisible(view, row))
-			continue;
-		ui::Rect r = ui::ListRow(view, row);
-		float textY = ui::CentreIn(r, ui::GetTextHeight());
-		const xbl::FriendRow &f = friends[row];
-		bool asks = f.inviteReceived || f.requestReceived;
-		ui::AsWrittenScope asWritten;
-		ui::DrawText(r.x + 24, textY, f.gamertag, row == selected ? LIT : f.online ? ui::GetTheme().text : ui::GetTheme().dimText);
-		ui::DrawText(r.x + r.w * 0.45f, textY, FriendStatus(f), asks ? ui::MakeColour(0xE8A040) : ui::GetTheme().dimText);
-	}
-	ui::EndList(view);
-	if (rows == 0)
-		DrawCentredLine(room, 80, "NO FRIENDS YET: ADD ONE BY GAMERTAG", ui::GetTheme().dimText);
-	if (!message.empty())
-		DrawCentredLine(room, room.h - ui::GetTextHeight(), message, ui::MakeColour(0xE8A040));
-
-	if (typing) {
-		ui::Rect screen = ui::GetScreenArea();
-		DrawVeil(0.6f);
-		ui::Rect box{screen.w / 2 - 200, 120, 400, 30};
-		ui::DrawText(box.x, box.y - 22, "GAMERTAG", HEADING);
-		ui::DrawTextBox(box, gamertag, true, "");
-		ui::DrawKeyboard(ui::PlaceKeyboard(keyboard, screen, 170), keyboard);
-		return;
-	}
-	if (confirming) {
-		// removing a friend is asked again, and NO is the answer a stray press gives
-		DrawVeil(0.6f);
-		ui::Rect screen = ui::GetScreenArea();
-		float height = 40 + 45.0f * 2 + ui::GetTextHeight() + 20;
-		ui::Rect box = DrawScreenFrame(ui::Rect{screen.w / 2 - 260, screen.h / 2 - height / 2, 520, height});
-		{
-			ui::AsWrittenScope asWritten;
-			ui::DrawCentredText(box.x + box.w / 2, box.y, confirmText, LIT);
-		}
-		ui::DrawMenu(ui::Rect{box.x + 70, box.y + ui::GetTextHeight() + 20, box.w - 140, box.h - ui::GetTextHeight() - 20}, {"NO", "YES"},
-		             confirmMenu, 30);
-		DrawLegend({HintA("SELECT"), HintB("BACK")});
-		return;
-	}
-	if (choosing) {
-		DrawVeil(0.6f);
-		ui::Rect screen = ui::GetScreenArea();
-		float height = 40 + 45.0f * static_cast<float>(actions.size());
-		ui::Rect box = DrawScreenFrame(ui::Rect{screen.w / 2 - 190, screen.h / 2 - height / 2, 380, height});
-		ui::DrawMenu(box, actionLabels, actionMenu, 30);
-		DrawLegend({HintA("SELECT"), HintB("BACK")});
-		return;
-	}
-	DrawLegend({HintA("SELECT"), HintY("ADD A FRIEND"), HintB("BACK")});
-}
-
-void LiveFriendsScreen::Press(Button button, bool repeat)
-{
-	if (typing) {
-		ui::KeyboardResult result = ui::PressKeyboard(keyboard, gamertag, button);
-		if (result == ui::KeyboardResult::CANCEL || (button == Button::B && gamertag.text.empty())) {
-			typing = false;
-			Play(Sound::BACK);
-		} else if (result == ui::KeyboardResult::ENTER && !gamertag.text.empty()) {
-			typing = false;
-			message.clear();
-			bool sent = xbl::AddFriend(gamertag.text, &message);
-			Play(sent ? Sound::SELECT : Sound::BUZZ);
-			if (sent)
-				message = "ASKING " + gamertag.text + "...";
-			gamertag.text.clear();
-		}
-		return;
-	}
-	if (confirming) {
-		switch (ui::PressMenu(confirmMenu, 2, button, repeat)) {
-		case ui::MenuResult::MOVED:
-			Play(Sound::MOVE);
-			return;
-		case ui::MenuResult::CANCELLED:
-			Play(Sound::BACK);
-			confirming = false;
-			return;
-		case ui::MenuResult::CHOSEN:
-			confirming = false;
-			if (confirmMenu.selected == 1)
-				Do(REMOVE);
-			else
-				Play(Sound::BACK);
-			return;
-		default:
-			return;
-		}
-	}
-	if (choosing) {
-		switch (ui::PressMenu(actionMenu, static_cast<int>(actions.size()), button, repeat)) {
-		case ui::MenuResult::MOVED:
-			Play(Sound::MOVE);
-			return;
-		case ui::MenuResult::CANCELLED:
-			Play(Sound::BACK);
-			choosing = false;
-			return;
-		case ui::MenuResult::CHOSEN:
-			choosing = false;
-			if (actions[actionMenu.selected] == REMOVE) {
-				Play(Sound::SELECT);
-				confirming = true;
-				confirmMenu.selected = 0;
-				return;
-			}
-			Do(actions[actionMenu.selected]);
-			return;
-		default:
-			return;
-		}
-	}
-	if (button == Button::B || (button == Button::START && InGame())) {
-		Play(Sound::BACK);
-		Pop();
-		return;
-	}
-	if (xbl::GetState() != xbl::State::SIGNED_IN)
-		return;
-	int rows = static_cast<int>(xbl::Friends().size());
-	if (MoveInList(button, rows, &selected))
-		return;
-	if (button == Button::Y) {
-		Play(Sound::SELECT);
-		typing = true;
-		ui::OpenKeyboard(keyboard, ui::KeyboardLayout::TEXT);
-		gamertag.maximumLength = 15;
-		gamertag.caret = gamertag.text.size();
-		return;
-	}
-	if (button == Button::A && rows > 0) {
-		Play(Sound::SELECT);
-		OpenActions();
 	}
 }
 

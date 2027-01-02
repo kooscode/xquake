@@ -1376,6 +1376,26 @@ and dark grooves stay matt. NULL when base has no picture to make one from.
 cvar_t		*r_bumpMinFreeKB;
 static int	s_bumpSkipped;		// normal maps not made for lack of memory, since the images were last started
 
+// A normal map without relief or gloss, for the surfaces whose own there is no memory for.
+static image_t *R_FlatNormalMap( void ) {
+	static const char	name[] = "*flatNormal";
+	image_t				*image;
+	byte				pic[4 * 4 * 4];
+	int					i;
+
+	for ( image = hashTable[generateHashValue( name )]; image; image = image->next ) {
+		if ( !strcmp( name, image->imgName ) ) {
+			return image;
+		}
+	}
+	for ( i = 0; i < 4 * 4; i++ ) {
+		pic[i * 4] = pic[i * 4 + 1] = 128;
+		pic[i * 4 + 2] = 255;
+		pic[i * 4 + 3] = 0;
+	}
+	return R_CreateImage( name, pic, 4, 4, IMGTYPE_NORMAL, IMGFLAG_NOLIGHTSCALE | IMGFLAG_NO_COMPRESSION, 0 );
+}
+
 image_t *R_BumpImageFor( image_t *base ) {
 	char		name[MAX_QPATH];
 	image_t		*image;
@@ -1413,14 +1433,16 @@ image_t *R_BumpImageFor( image_t *base ) {
 	}
 
 	// With little memory left the map keeps what there is for its own textures and its load: the surfaces of the
-	// textures still to come are drawn without relief rather than not at all.
+	// textures still to come get a flat normal map. They look as they do without one, and are still drawn from the
+	// world's vertex buffer and lit by the GPU: without any, a map of 4 bots spent a third of its frame on the CPU
+	// copying their vertices and working out the dynamic lights at each.
 	if ( Sys_FreeTextureMemoryKB() < r_bumpMinFreeKB->integer ) {
 		if ( !s_bumpSkipped ) {
 			ri.Printf( PRINT_ALL, "R_BumpImageFor: %i KB free, under r_bumpMinFreeKB (%i): no more normal maps for this map\n",
 				Sys_FreeTextureMemoryKB(), r_bumpMinFreeKB->integer );
 		}
 		s_bumpSkipped++;
-		return NULL;
+		return R_FlatNormalMap();
 	}
 
 	R_LoadImage( base->imgName, &pic, &width, &height );

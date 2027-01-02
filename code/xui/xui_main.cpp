@@ -31,6 +31,8 @@ struct Screens {
 	LiveScreen live;
 	LiveGamesScreen liveGames;
 	LiveFriendsScreen liveFriends;
+	LiveChatScreen liveChat;
+	LiveComposeScreen liveCompose;
 	OptionsScreen options;
 	PlayerScreen player;
 	InGameScreen ingame;
@@ -100,6 +102,7 @@ void RegisterCvars()
 	xe_CvarCreate("xbl_autoBots", "0", 0);
 	xe_CvarCreate("xbl_devDns", "", 0);   // a developer's override, never saved: the console's settings pick the service
 	xe_CvarCreate("xbl_nameBefore", "", 1);
+	xe_CvarCreate("xbl_autoSignIn", "", 1);   // the accounts that sign in when xquake starts, "gamertag@domain;..."
 	xe_CvarCreate("g_spAwards", "", 1);
 	xe_CvarCreate("g_spVideos", "", 1);
 	xe_CvarCreate("g_spSkill", "2", 1);
@@ -222,6 +225,8 @@ Screen &GetScreen(ScreenId id)
 	case ScreenId::LIVE: return screens->live;
 	case ScreenId::LIVE_GAMES: return screens->liveGames;
 	case ScreenId::LIVE_FRIENDS: return screens->liveFriends;
+	case ScreenId::LIVE_CHAT: return screens->liveChat;
+	case ScreenId::LIVE_COMPOSE: return screens->liveCompose;
 	case ScreenId::OPTIONS: return screens->options;
 	case ScreenId::PLAYER: return screens->player;
 	case ScreenId::INGAME: return screens->ingame;
@@ -345,6 +350,10 @@ using namespace xui;
 
 extern "C" {
 
+static ui::Toast toast;
+static xbl::Arrival toastArrival = xbl::Arrival::NONE;
+constexpr float TOAST_SECONDS = 5;
+
 void XUI_Init(int inGameLoad)
 {
 	(void)inGameLoad;
@@ -357,6 +366,8 @@ void XUI_Init(int inGameLoad)
 		xe_Print("ui: XODK's widgets could not open over the window\n");
 	else {
 		LoadLook();
+		if (!toast.text.empty())
+			ui::ShowToast(toast, std::string(toast.text), TOAST_SECONDS);   // the widgets' clock starts anew
 		xe_Print("ui: the console's menus (XODK widgets)\n");
 	}
 }
@@ -501,14 +512,36 @@ static void DrawGameHint(int hint)
 	ui::DrawHints(screen.w / 2 - width / 2, y, {shown});
 }
 
-// Xbox Live's word for the player (an invitation, the host gone), on a dark strip near the top
-static void DrawNotice(const std::string &text)
+// Xbox Live's word for the player (a message, an invitation, the host gone): toasts, one after another, near the top
+
+static bool StepToast()
+{
+	if (!toast.text.empty() && ui::GetTime() - toast.shownAt < toast.seconds)
+		return true;
+	toast.text.clear();
+	xbl::Notice notice;
+	if (!xbl::TakeNotice(&notice))
+		return false;
+	toastArrival = notice.arrival;
+	ui::ShowToast(toast, notice.text, TOAST_SECONDS);
+	return true;
+}
+
+static void DrawNotice(bool inGame)
 {
 	ui::Rect screen = ui::GetScreenArea();
-	float width = ui::MeasureText(text);
-	ui::Rect back{screen.w - width - 36 - 40, 8, width + 36, ui::GetTextHeight() + 16};
-	ui::FillDown(back, ui::MakeColour(0x000000, 0.7f), ui::MakeColour(0x000000, 0.7f));
-	ui::DrawText(back.x + 18, back.y + 8, text, ui::MakeColour(0xF4DCC8));
+	ui::ToastOptions options;
+	options.fillTop = ui::MakeColour(0x3A1008, 0.95f);
+	options.fillBottom = ui::MakeColour(0x1A0604, 0.95f);
+	options.edge = ui::MakeColour(0xE8802A);
+	options.edgeWidth = 2;
+	options.text = ui::MakeColour(0xFFE2C0);
+	options.cornerRadius = 6;
+	ui::Toast shown = toast;
+	if (inGame && toastArrival != xbl::Arrival::NONE)
+		shown.text += "  -  START: FRIENDS";
+	shown.text = ui::ShortenToWidth(shown.text, screen.w * 0.7f);
+	ui::DrawToast(shown, screen.w / 2, 10, options);
 }
 
 void XUI_DrawOverlay(void)
@@ -519,8 +552,9 @@ void XUI_DrawOverlay(void)
 	menus.connectScreen = 0;
 	bool screenUp = menus.active && !menus.stack.empty();
 	int hint = connect || screenUp ? 0 : xe_GameHint();
-	std::string notice = xbl::Notice();
-	if (!connect && !screenUp && !hint && notice.empty())
+	// (none is begun over the connect screen, the intro or a game still loading: it would pass unseen)
+	bool noticing = !connect && !(screenUp && IntroFillsScreen()) && StepToast();
+	if (!connect && !screenUp && !hint && !noticing)
 		return;
 
 	ui::BeginFrame();
@@ -553,12 +587,14 @@ void XUI_DrawOverlay(void)
 			return;
 		}
 		screen.Draw();
+		if (!IntroFillsScreen())
+			DrawLiveCorner();
 		// the backdrop's smoke and embers drift on over the screens away from a game
 		if (screen.Fullscreen() && !IntroFillsScreen())
 			DrawForegroundAir();
 	}
-	if (!notice.empty())
-		DrawNotice(notice);
+	if (noticing)
+		DrawNotice(!screenUp);
 	ui::EndFrame();
 }
 

@@ -30,6 +30,8 @@ enum class ScreenId {
 	LIVE,
 	LIVE_GAMES,
 	LIVE_FRIENDS,
+	LIVE_CHAT,
+	LIVE_COMPOSE,
 	OPTIONS,
 	PLAYER,
 	INGAME,
@@ -127,6 +129,8 @@ const canvas::Texture *GetPicture(const std::string &path);
 void DrawLevelshotPicture(const std::string &path, const ui::Rect &where);
 // The main screen's heading: OpenArena's logo and name
 void DrawLogoTitle();
+// At the top right, over every screen of the menus: LIVE, over the gamertag signed in and its service, or that none is
+void DrawLiveCorner();
 // The screen's heading at the top: title in large glowing letters, and a line under it.
 void DrawScreenTitle(std::string_view title, std::string_view subtitle = {});
 // The game behind the in-game menus, darkened.

@@ -30,8 +30,8 @@ Quake picks a channel for every sound it starts and works out each channel's
 left and right volume every frame, as it always has. Here each channel and each
 looping sound plays on a voice of an XODK voice pool, which the APU mixes, and
 its gain and pan follow those volumes every frame: the software mixer is left
-with the music and the raw streams. A sound is kept whole, 16-bit at its own
-rate, within com_soundMegs (the old chunk memory is not allocated); the sounds
+with the music and the raw streams. A sound is kept whole, as Xbox ADPCM (which
+the APU decodes) or 16-bit, at its own rate, within com_soundMegs (the old chunk memory is not allocated); the sounds
 used longest ago and playing on no voice are freed to make room.
 
 s_hardwareVoices 0 (latched) keeps the software mixer for everything.
@@ -202,7 +202,7 @@ static qboolean S_APU_MakeRoom( int bytes ) {
 
 qboolean S_APU_LoadSound( sfx_t *sfx, const snd_info_t *info, const byte *data ) {
 	int		frames = info->samples, channels = info->channels, bytes, i;
-	short	*samples;
+	void	*samples;
 
 	s_apuNoRoom = qfalse;
 	if ( channels < 1 || channels > 2 || ( info->width != 1 && info->width != 2 ) || frames <= 0 ) {
@@ -215,7 +215,7 @@ qboolean S_APU_LoadSound( sfx_t *sfx, const snd_info_t *info, const byte *data )
 		sfx->apuSamples = NULL;
 		sfx->apuBytes = 0;
 	}
-	bytes = frames * channels * sizeof( short );
+	bytes = info->adpcm ? info->size : frames * channels * (int)sizeof( short );
 	if ( !S_APU_MakeRoom( bytes ) ) {
 		s_apuNoRoom = qtrue;
 		Com_DPrintf( S_COLOR_YELLOW "S_APU_LoadSound: no room for %s\n", sfx->soundName );
@@ -226,16 +226,17 @@ qboolean S_APU_LoadSound( sfx_t *sfx, const snd_info_t *info, const byte *data )
 		return qfalse;
 	}
 	data += info->dataofs;
-	if ( info->width == 2 ) {
+	if ( info->adpcm || info->width == 2 ) {
 		Com_Memcpy( samples, data, bytes );
 	} else {
 		for ( i = 0; i < frames * channels; i++ ) {
-			samples[i] = ( (int)data[i] - 128 ) << 8;
+			( (short *)samples )[i] = ( (int)data[i] - 128 ) << 8;
 		}
 	}
 	sfx->apuSamples = samples;
 	sfx->apuBytes = bytes;
 	sfx->apuRate = info->rate;
+	sfx->apuAdpcm = info->adpcm;
 	sfx->soundChannels = channels;
 	sfx->soundData = NULL;
 	sfx->soundCompressionMethod = 0;
@@ -256,10 +257,11 @@ void S_APU_DefaultSound( sfx_t *sfx ) {
 		return;
 	}
 	for ( i = 0; i < 512; i++ ) {
-		sfx->apuSamples[i] = i;
+		( (short *)sfx->apuSamples )[i] = i;
 	}
 	sfx->apuBytes = 512 * sizeof( short );
 	sfx->apuRate = dma.speed;
+	sfx->apuAdpcm = qfalse;
 	sfx->soundChannels = 1;
 	sfx->soundLength = 512;
 	apu.used += sfx->apuBytes;
@@ -298,7 +300,7 @@ static qboolean S_APU_Play( sfx_t *sfx, qboolean looping, int left, int right, u
 	sound.format.sample_rate = sfx->apuRate;
 	sound.format.channels = sfx->soundChannels;
 	sound.format.bytes_per_sample = 2;
-	sound.format.codec = XODK_AUDIO_PCM;
+	sound.format.codec = sfx->apuAdpcm ? XODK_AUDIO_ADPCM : XODK_AUDIO_PCM;
 	sound.format.type = XODK_AUDIO_STATIC_2D;
 	S_APU_GainAndPan( left, right, &gain, &pan );
 	// (the pool's later gains multiply this one: it starts at 1 and the gain is set at once)

@@ -3455,6 +3455,12 @@ void CL_InitRef( void ) {
 
 	ri.FS_ReadFile = FS_ReadFile;
 	ri.FS_FreeFile = FS_FreeFile;
+#ifdef XODK
+	ri.FS_FOpenFileRead = FS_FOpenFileRead;
+	ri.FS_Read = FS_Read;
+	ri.FS_FCloseFile = FS_FCloseFile;
+	ri.FS_AllocFileBuffer = FS_AllocFileBuffer;
+#endif
 	ri.FS_WriteFile = FS_WriteFile;
 	ri.FS_FreeFileList = FS_FreeFileList;
 	ri.FS_ListFiles = FS_ListFiles;

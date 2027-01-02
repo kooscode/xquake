@@ -236,6 +236,9 @@ qboolean S_LoadSound( sfx_t *sfx )
 	snd_info_t	info;
 //	int		size;
 
+#ifdef XODK
+	info.adpcm = qfalse;	// (only the WAV codec sets it)
+#endif
 	// load it in
 	data = S_CodecLoad(sfx->soundName, &info);
 	if(!data)

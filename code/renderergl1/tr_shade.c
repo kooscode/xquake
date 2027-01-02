@@ -394,6 +394,9 @@ static void DrawMultitextured( shaderCommands_t *input, int stage ) {
 
 	pStage = tess.xstages[stage];
 
+#ifdef XODK
+	NV2A_FlushForUnit1( qfalse );
+#endif
 	GL_State( pStage->stateBits );
 
 	// this is an ugly hack to work around a GeForce driver
@@ -1561,6 +1564,7 @@ static void RB_IterateStagesGeneric( shaderCommands_t *input )
 		// a texture over its lightmap, lit per pixel through the shader's normal map: its colours and texture
 		// coordinates are the surface's own, so nothing is worked out for it here
 		if ( stage == 0 && input->shader->bumpImage && !r_lightmap->integer ) {
+			NV2A_FlushForUnit1( qtrue );
 			GL_State( pStage->stateBits );
 			GL_SelectTexture( 0 );
 			qglTexCoordPointer( 2, GL_FLOAT, 16, input->texCoords[0][0] );
@@ -1954,6 +1958,10 @@ void RB_StageIteratorLightmappedMultitexture( void ) {
 		// a call to va() every frame!
 		GLimp_LogComment( va("--- RB_StageIteratorLightmappedMultitexture( %s ) ---\n", tess.shader->name) );
 	}
+
+#ifdef XODK
+	NV2A_FlushForUnit1( shader->bumpImage && !r_lightmap->integer );
+#endif
 
 	//
 	// set face culling appropriately

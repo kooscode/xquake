@@ -155,6 +155,12 @@ typedef struct {
 	int		(*FS_FileIsInPAK)( const char *name, int *pCheckSum );
 	long		(*FS_ReadFile)( const char *name, void **buf );
 	void	(*FS_FreeFile)( void *buf );
+#ifdef XODK
+	long	(*FS_FOpenFileRead)( const char *name, fileHandle_t *file, qboolean uniqueFILE );
+	int		(*FS_Read)( void *buffer, int len, fileHandle_t f );
+	void	(*FS_FCloseFile)( fileHandle_t f );
+	void	*(*FS_AllocFileBuffer)( int size );		// (FS_FreeFile frees it)
+#endif
 	char **	(*FS_ListFiles)( const char *name, const char *extension, int *numfilesfound );
 	void	(*FS_FreeFileList)( char **filelist );
 	void	(*FS_WriteFile)( const char *qpath, const void *buffer, int size );

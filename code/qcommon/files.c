@@ -1909,6 +1909,21 @@ long FS_ReadFile(const char *qpath, void **buffer)
 	return FS_ReadFileDir(qpath, NULL, qfalse, buffer);
 }
 
+#ifdef XODK
+/*
+=============
+FS_AllocFileBuffer
+
+Memory for a file that its caller reads in parts, as FS_ReadFile's is: FS_FreeFile frees it, and until then the files
+read and freed meanwhile do not clear the temporary memory it is in.
+=============
+*/
+void *FS_AllocFileBuffer( int size ) {
+	fs_loadStack++;
+	return Hunk_AllocateTempMemory( size );
+}
+#endif
+
 /*
 =============
 FS_FreeFile

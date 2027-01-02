@@ -2020,6 +2020,23 @@ void NV2A_FlushBump( void ) {
 
 /*
 ================
+NV2A_FlushForUnit1
+
+Called before a batch puts its lightmap on unit 1. What a model left on has its
+highlight's texture there, and taking it off unbinds the unit and turns it off:
+done after the lightmap was bound (by NV2A_BeginBump or R_DrawElements), the
+batch and those after it with the same lightmap were drawn black. A bump batch
+(bump) keeps what the one before it left on.
+================
+*/
+void NV2A_FlushForUnit1( qboolean bump ) {
+	if ( nv2a_modelOn || !bump ) {
+		NV2A_FlushBump();
+	}
+}
+
+/*
+================
 NV2A_ScissorToLight
 
 Keeps the next draws to the screen rectangle around a light's sphere: outside

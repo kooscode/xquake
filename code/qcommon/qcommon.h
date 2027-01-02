@@ -686,6 +686,9 @@ void	FS_ForceFlush( fileHandle_t f );
 // forces flush on files we're writing to.
 
 void	FS_FreeFile( void *buffer );
+#ifdef XODK
+void	*FS_AllocFileBuffer( int size );	// for a file read in parts; FS_FreeFile frees it
+#endif
 // frees the memory returned by FS_ReadFile
 
 void	FS_WriteFile( const char *qpath, const void *buffer, int size );

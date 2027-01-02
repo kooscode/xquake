@@ -165,12 +165,25 @@ static float R_LightmapCoord( int lightmapNum, int axis, float value ) {
 	return ( cell % s_lightmapGrid + value ) / s_lightmapGrid;
 }
 
-static const byte *s_lightmapLump;
+#define	LIGHTMAP_BYTES	( LIGHTMAP_SIZE * LIGHTMAP_SIZE * 3 )
 
+static const byte *s_lightmapLump;
+#ifdef XODK
+static fileHandle_t	s_lightmapFile;		// the map's file, at its next lightmap (R_ReadMapInParts), or 0
+static byte			*s_lightmapBytes;	// one lightmap from it
+#endif
+
+// (the pages take their lightmaps in the file's order, each once)
 static void R_FillLightmapCell( int cell, byte *rgba ) {
-	const byte	*in = s_lightmapLump + cell * LIGHTMAP_SIZE * LIGHTMAP_SIZE * 3;
+	const byte	*in = s_lightmapLump + cell * LIGHTMAP_BYTES;
 	int			j;
 
+#ifdef XODK
+	if ( s_lightmapFile ) {
+		ri.FS_Read( s_lightmapBytes, LIGHTMAP_BYTES, s_lightmapFile );
+		in = s_lightmapBytes;
+	}
+#endif
 	for ( j = 0 ; j < LIGHTMAP_SIZE * LIGHTMAP_SIZE ; j++ ) {
 		R_ColorShiftLightingBytes( (byte *)&in[j*3], &rgba[j*4] );
 		rgba[j*4+3] = 255;
@@ -223,6 +236,12 @@ static void R_LoadLightmapPages( const byte *buf, int count, qboolean compressed
 				LIGHTMAP_SIZE, page * perPage,
 				count - page * perPage, R_FillLightmapCell, flags );
 			if ( !tr.lightmaps[page] ) {
+#ifdef XODK
+				if ( s_lightmapFile ) {
+					ri.FS_FCloseFile( s_lightmapFile );
+					s_lightmapFile = 0;
+				}
+#endif
 				ri.Error( ERR_DROP, "R_LoadLightmaps: no memory for the lightmaps" );
 			}
 			continue;
@@ -263,7 +282,7 @@ static	void R_LoadLightmaps( lump_t *l ) {
 	if ( !len ) {
 		return;
 	}
-	buf = fileBase + l->fileofs;
+	buf = fileBase + l->fileofs;	// (not there when the lightmaps come from the file: R_ReadMapInParts)
 
 	// we are about to upload textures
 	R_IssuePendingRenderCommands();
@@ -1930,6 +1949,83 @@ qboolean R_GetEntityToken( char *buffer, int size ) {
 	}
 }
 
+#ifdef XODK
+/*
+=================
+R_ReadMapInParts
+
+Reads a map without ever holding its lightmaps, which are most of a large map's file (4.5 of hydronex2's 6.7 MB):
+they become textures one at a time as the file is read, and the rest comes back as from FS_ReadFile, its lumps' places
+corrected. With the whole file in memory a 64 MB console had some 70 KB left for them at times, and the map failed.
+NULL for a map whose lightmaps are not kept on pages, or that is not laid out for it: that one is read whole.
+=================
+*/
+static byte *R_ReadMapInParts( const char *name ) {
+	fileHandle_t	file;
+	dheader_t		header;
+	lump_t			lightmaps;
+	byte			*map;
+	int				length, end, rest, i;
+
+	if ( r_vertexLight->integer || r_lightmap->integer == 2 || !ri.Cvar_VariableIntegerValue( "r_lightmapPages" ) ) {
+		return NULL;
+	}
+	length = ri.FS_FOpenFileRead( name, &file, qfalse );
+	if ( !file ) {
+		return NULL;
+	}
+	if ( length < (int)sizeof( header ) || ri.FS_Read( &header, sizeof( header ), file ) != sizeof( header ) ||
+			LittleLong( header.version ) != BSP_VERSION ) {
+		ri.FS_FCloseFile( file );
+		return NULL;
+	}
+	lightmaps.fileofs = LittleLong( header.lumps[LUMP_LIGHTMAPS].fileofs );
+	lightmaps.filelen = LittleLong( header.lumps[LUMP_LIGHTMAPS].filelen );
+	end = lightmaps.fileofs + lightmaps.filelen;
+	if ( lightmaps.filelen < 2 * LIGHTMAP_BYTES || lightmaps.filelen % LIGHTMAP_BYTES ||
+			lightmaps.fileofs < (int)sizeof( header ) || end > length ) {
+		ri.FS_FCloseFile( file );
+		return NULL;
+	}
+	for ( i = 0 ; i < HEADER_LUMPS ; i++ ) {
+		int		from = LittleLong( header.lumps[i].fileofs ), size = LittleLong( header.lumps[i].filelen );
+
+		if ( i == LUMP_LIGHTMAPS || !size ) {
+			continue;
+		}
+		if ( from < end && from + size > lightmaps.fileofs ) {
+			ri.FS_FCloseFile( file );
+			return NULL;
+		}
+		if ( from >= end ) {
+			header.lumps[i].fileofs = LittleLong( from - lightmaps.filelen );
+		}
+	}
+	header.lumps[LUMP_LIGHTMAPS].filelen = 0;
+
+	// (half the lightmaps' room on top: without it the map's textures split the memory so that no whole megabyte was
+	// left for the players' textures, which the GPU's memory grows by, with 4.6 MB free)
+	map = ri.FS_AllocFileBuffer( length - lightmaps.filelen / 2 );
+	Com_Memcpy( map, &header, sizeof( header ) );
+	rest = lightmaps.fileofs - sizeof( header );
+	i = ri.FS_Read( map + sizeof( header ), rest, file );
+
+	s_lightmapBytes = ri.Malloc( LIGHTMAP_BYTES );
+	s_lightmapFile = file;
+	R_LoadLightmaps( &lightmaps );
+	s_lightmapFile = 0;
+	ri.Free( s_lightmapBytes );
+
+	rest += length - end;
+	i += ri.FS_Read( map + lightmaps.fileofs, length - end, file );
+	ri.FS_FCloseFile( file );
+	if ( i != rest ) {
+		ri.Error( ERR_DROP, "RE_LoadWorldMap: %s could not be read", name );
+	}
+	return map;
+}
+#endif
+
 /*
 =================
 RE_LoadWorldMap
@@ -1945,6 +2041,9 @@ void RE_LoadWorldMap( const char *name ) {
 		void *v;
 	} buffer;
 	byte		*startMarker;
+#ifdef XODK
+	qboolean	inParts;
+#endif
 
 	if ( tr.worldMapLoaded ) {
 		ri.Error( ERR_DROP, "ERROR: attempted to redundantly load world map" );
@@ -1961,6 +2060,11 @@ void RE_LoadWorldMap( const char *name ) {
 	tr.worldMapLoaded = qtrue;
 
 	// load it
+#ifdef XODK
+	buffer.b = R_ReadMapInParts( name );
+	inParts = buffer.b != NULL;
+	if ( !inParts )
+#endif
     ri.FS_ReadFile( name, &buffer.v );
 	if ( !buffer.b ) {
 		ri.Error (ERR_DROP, "RE_LoadWorldMap: %s not found", name);
@@ -1995,6 +2099,9 @@ void RE_LoadWorldMap( const char *name ) {
 
 	// load into heap
 	R_LoadShaders( &header->lumps[LUMP_SHADERS] );
+#ifdef XODK
+	if ( !inParts )
+#endif
 	R_LoadLightmaps( &header->lumps[LUMP_LIGHTMAPS] );
 	R_LoadPlanes (&header->lumps[LUMP_PLANES]);
 	R_LoadFogs( &header->lumps[LUMP_FOGS], &header->lumps[LUMP_BRUSHES], &header->lumps[LUMP_BRUSHSIDES] );
@@ -2011,11 +2118,12 @@ void RE_LoadWorldMap( const char *name ) {
 	// only set tr.world now that we know the entire level has loaded properly
 	tr.world = &s_worldData;
 
+    ri.FS_FreeFile( buffer.v );
+
 #ifdef XODK
-	// tangents and the light's direction for the surfaces lit per pixel, from the light grid
+	// tangents and the light's direction for the surfaces lit per pixel, from the light grid (after the file is freed:
+	// their vertex buffer is made only when there is memory for it)
 	NV2A_SetupWorldBump( &s_worldData );
 #endif
-
-    ri.FS_FreeFile( buffer.v );
 }
 

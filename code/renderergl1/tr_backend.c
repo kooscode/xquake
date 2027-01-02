@@ -511,8 +511,15 @@ The dynamic lights of the world's per-pixel surfaces among drawSurfs, which
 their batches left undrawn: the lit surfaces are gathered into batches again
 and each batch draws only its lights (RB_EndSurface, nv2a_lightPass), with the
 light pass's program and combiner set-up left on from the first to the last.
+Of a shader the pass reads the normal map and the culling only: shaders that
+share them (all of a map's, when its normal maps did not fit) are one batch.
 ==================
 */
+static qboolean RB_SameLightBatch( const shader_t *a, const shader_t *b ) {
+	return tess.staticVerts && a->bumpImage == b->bumpImage && a->cullType == b->cullType &&
+		!a->remappedShader && !b->remappedShader && NV2A_BatchIsStatic( b, 0 );
+}
+
 static void RB_DrawDeferredBumpDlights( drawSurf_t *drawSurfs, int numDrawSurfs ) {
 	shader_t	*shader, *oldShader = NULL;
 	int			entityNum, fogNum, dlighted, i;
@@ -528,7 +535,7 @@ static void RB_DrawDeferredBumpDlights( drawSurf_t *drawSurfs, int numDrawSurfs 
 		if ( entityNum != REFENTITYNUM_WORLD || !dlighted || fogNum || !shader->bumpImage || shader->sort != SS_OPAQUE ) {
 			continue;
 		}
-		if ( shader != oldShader ) {
+		if ( shader != oldShader && ( oldShader == NULL || !RB_SameLightBatch( oldShader, shader ) ) ) {
 			if ( oldShader != NULL ) {
 				RB_EndSurface();
 			}

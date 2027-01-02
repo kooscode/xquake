@@ -52,16 +52,49 @@ Returns CULL_IN, CULL_CLIP, or CULL_OUT
 */
 int R_CullLocalBox (vec3_t bounds[2]) {
 	int		i, j;
+#ifndef XODK
 	vec3_t	transformed[8];
 	float	dists[8];
 	vec3_t	v;
+	int			front, back;
+#endif
 	cplane_t	*frust;
 	int			anyBack;
-	int			front, back;
 
 	if ( r_nocull->integer ) {
 		return CULL_CLIP;
 	}
+
+#ifdef XODK
+	// The corner farthest along each plane's normal and the one least far say it all, and the signs of the normal
+	// turned into the box's own axes say which they are: two sums a plane in place of eight corners transformed and
+	// measured (1.3 ms of a 1.4's frame on am_underworks2, which has a small model at every step).
+	anyBack = 0;
+	for ( i = 0 ; i < 4 ; i++ ) {
+		float	least, most;
+
+		frust = &tr.viewParms.frustum[i];
+		least = most = DotProduct( tr.or.origin, frust->normal );
+		for ( j = 0 ; j < 3 ; j++ ) {
+			float	along = DotProduct( tr.or.axis[j], frust->normal );
+
+			if ( along > 0.0f ) {
+				most += along * bounds[1][j];
+				least += along * bounds[0][j];
+			} else {
+				most += along * bounds[0][j];
+				least += along * bounds[1][j];
+			}
+		}
+		if ( most <= frust->dist ) {
+			return CULL_OUT;
+		}
+		if ( least <= frust->dist ) {
+			anyBack = 1;
+		}
+	}
+	return anyBack ? CULL_CLIP : CULL_IN;
+#else
 
 	// transform into world space
 	for (i = 0 ; i < 8 ; i++) {
@@ -104,6 +137,7 @@ int R_CullLocalBox (vec3_t bounds[2]) {
 	}
 
 	return CULL_CLIP;		// partially clipped
+#endif
 }
 
 /*

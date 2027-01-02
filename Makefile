@@ -16,10 +16,10 @@
 
 # The XODK release xquake is built with. The first build downloads it into third_party/xodk_sdk (not in git) and checks
 # its SHA-256; XODK_SDK, here, in a local.mk beside this Makefile (not in git) or on the command line, uses another.
-XODK_VERSION := 0.1.16-BETA
+XODK_VERSION := 0.1.16
 XODK_SDK_ZIP := xodk_v$(XODK_VERSION)_linux_x86_64
 XODK_SDK_URL := https://github.com/kooscode/xodk/releases/download/v$(XODK_VERSION)/$(XODK_SDK_ZIP).zip
-XODK_SDK_SHA256 := 51cc60ad94f0220dd2d61898f1df1991ea58297e23594d6cbb66c81cc1b3c5b2
+XODK_SDK_SHA256 := a3e6fbae7595238e0f1eab9b89d2996d004ab9df105eb8842a24ae63ee0da171
 XODK_SDK_DIR := $(CURDIR)/third_party/xodk_sdk
 XODK_SDK_PINNED := $(XODK_SDK_DIR)/$(XODK_SDK_ZIP)/xodk
 
@@ -76,13 +76,14 @@ GAME_SOURCES := $(COMMON_SOURCES) $(SYSTEM_SOURCES) $(SERVER_SOURCES) $(BOTLIB_S
     $(RENDERER_SOURCES)
 # The console's menus: XODK's widgets (C++), in place of OpenArena's q3_ui (code/xui; the client loads it as its ui)
 XUI_SOURCES := xui/xui_engine.c xui/xui_game.c xui/xui_main.cpp xui/xui_look.cpp xui/xui_effects.cpp xui/xui_gamedata.cpp \
-    xui/xui_campaign.cpp xui/xui_play.cpp xui/xui_options.cpp xui/xui_live.cpp xui/xui_livescreens.cpp
+    xui/xui_campaign.cpp xui/xui_play.cpp xui/xui_options.cpp xui/xui_live.cpp xui/xui_livescreens.cpp \
+    xui/xui_messages.cpp xui/xui_friendscreens.cpp
 XODK_SOURCES := $(addprefix $(CODE)/, $(GAME_SOURCES) $(XUI_SOURCES))
 
 # BOTLIB: the bots are in the server. C_ONLY: no x86 assembly (Q_ftol is lrintf). USE_CODEC_VORBIS: Ogg Vorbis music
 # and sounds, decoded by the SDK's SDL_mixer. NDEBUG: a release build (no zone debugging). zlib, for the pk3 files, is
-# the SDK's.
-XODK_CFLAGS_EXTRA := -DNDEBUG -DBOTLIB -DC_ONLY -DUSE_CODEC_VORBIS -DXODK_BASEGAME=\"$(BASEGAME)\" -fno-strict-aliasing -Wno-format-zero-length -Wno-format-nonliteral -Wno-deprecated-non-prototype
+# the SDK's. -fno-math-errno: rounding a float is then one instruction, not a call.
+XODK_CFLAGS_EXTRA := -DNDEBUG -fno-math-errno -DBOTLIB -DC_ONLY -DUSE_CODEC_VORBIS -DXODK_BASEGAME=\"$(BASEGAME)\" -fno-strict-aliasing -Wno-format-zero-length -Wno-format-nonliteral -Wno-deprecated-non-prototype
 
 # --- OpenArena's game modules, compiled in (no QVM interpreter)
 #
@@ -113,7 +114,7 @@ OA_MODULE_DATA_qagame := .qgdat
 OA_MODULE_BSS_qagame := .qgbss
 OA_MODULE_DATA_cgame := .cgdat
 OA_MODULE_BSS_cgame := .cgbss
-OA_MODULE_CFLAGS := -DNDEBUG -fno-strict-aliasing -w -Wno-format-zero-length -Wno-format-nonliteral \
+OA_MODULE_CFLAGS := -DNDEBUG -fno-strict-aliasing -fno-math-errno -w -Wno-format-zero-length -Wno-format-nonliteral \
     -Wno-deprecated-non-prototype -Wno-implicit-function-declaration
 
 # oa_module(NAME, SOURCES): the module's objects, their renamed copies and its archive build/modules/libNAME.a
@@ -167,20 +168,21 @@ $(TITLE_OBJECTS): $(CURDIR)/Makefile
 disc: $(XBOX_DIR)/default.xbe $(XBOX_DIR)/$(BASEGAME)
 
 # The data made ready for the console (misc/xodk/make_assets.py): every picture as a DDS file of DXT blocks with its
-# mipmap levels and, for the world's textures, a normal map; DDS and Ogg files stored rather than deflated in the
-# archives. The console then decodes and compresses no picture at load. OA_ASSETS := no puts the data on the disc
-# as it is instead.
+# mipmap levels and, for the world's textures, a normal map; every sound as Xbox ADPCM; DDS and
+# Ogg files stored rather than deflated in the archives. The console then decodes and compresses no picture at load.
+# OA_ASSETS := no puts the data on the disc as it is instead.
 OA_ASSETS ?= yes
 ASSETS := $(OUTPUT)/assets/$(BASEGAME)
+ADPCM_ENCODER := $(dir $(TEXTURE_COMPRESSOR))adpcm_encoder$(XODK_EXE)
 
 .PHONY: assets
 assets: $(ASSETS)/.done
 
-$(ASSETS)/.done: $(wildcard $(OA_DATA)/*.pk3) $(CURDIR)/misc/xodk/make_assets.py $(TEXTURE_COMPRESSOR)
+$(ASSETS)/.done: $(wildcard $(OA_DATA)/*.pk3) $(CURDIR)/misc/xodk/make_assets.py $(TEXTURE_COMPRESSOR) $(ADPCM_ENCODER)
 	@test -d $(OA_DATA) || { echo "OA_DATA ($(OA_DATA)) is not a folder with the game's pk3 files" >&2; exit 1; }
 	@echo "[ ASSET ] $(BASEGAME) from $(OA_DATA)"
 	$(QUIET)rm -rf $(ASSETS) && mkdir -p $(ASSETS)
-	$(QUIET)python3 -I $(CURDIR)/misc/xodk/make_assets.py --compressor $(TEXTURE_COMPRESSOR) $(OA_DATA) $(ASSETS)
+	$(QUIET)python3 -I $(CURDIR)/misc/xodk/make_assets.py --compressor $(TEXTURE_COMPRESSOR) --adpcm $(ADPCM_ENCODER) $(OA_DATA) $(ASSETS)
 	@touch $@
 
 # The data is linked rather than copied where the file system allows it (it is a few hundred MB).

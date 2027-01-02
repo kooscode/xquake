@@ -13,7 +13,7 @@ The Quake III Arena engine on the original Xbox: [ioquake3](https://github.com/i
 
 ## Try it now
 
-Download `xquake_v0.0.1-BETA3.zip` from [Releases](https://github.com/kooscode/xquake/releases). It contains
+Download `xquake_v0.0.1-BETA4.zip` from [Releases](https://github.com/kooscode/xquake/releases). It contains
 `xquake.iso` (the game and its data), `default.xbe` (an ISO launcher) and a `README.txt`.
 
 - **Xbox:** copy the folder to the hard disk (e.g. `F:\Games\xquake\`) and start `default.xbe`. The launcher needs a
@@ -62,12 +62,17 @@ Xbox Live. It needs a compatible Xbox Live service; the console's DNS setting se
   to come first; the others are shown but cannot sign in.
 - **Quick match** joins the best game found; **Find a game** lists them with map, players and ping.
 - **Host a game** starts a skirmish others can find. The game's upload rate follows the connection's measured limit.
-- **Friends** shows who is online and what they play. Join a friend's game, invite friends (offline ones too)
-  from the pause menu, answer invitations and requests, add a friend by gamertag, or remove one.
+- **Friends**, in the Live and pause menus, shows who is online and what they play. Join a friend's game (from inside
+  a game too), invite friends (offline ones too), answer invitations and requests, add a friend by gamertag, or
+  remove one.
+- **Messages:** an inbox, chats, and a message to several friends at once. Messages, invitations and requests show as
+  a notice over any game.
+- **Automatic sign-in** can be turned on for one account of each service (X in the account list), if it has no pass
+  code.
 - Your gamertag is your player name while signed in.
 
 Tested: two consoles on one network and two on different networks, hosting, joining, quick match and invitations.
-Not tested: pass-codes and friend requests. No voice, messages or leaderboards.
+Not tested: pass-codes, friend requests and messages on a real account. No voice or leaderboards.
 
 Capture the Flag's largest map (`ctf_compromise`) is hidden on 64 MB consoles: it does not fit yet.
 
@@ -105,10 +110,10 @@ Capture the Flag's largest map (`ctf_compromise`) is hidden on 64 MB consoles: i
 - **Video:** 1280 x 720. 50 to 60 fps with three or four bots on small maps, 25 to 40 with seven bots on large ones.
 - **Renderer:** ioquake3's OpenGL 1 renderer on XODK's OpenGL 1.5, extended for the NV2A: bump-mapped walls in one
   register combiner pass, per-pixel dynamic lights, specular and rim-lit models, bloom.
-- **Sound:** effects on the APU's hardware voices, Ogg Vorbis music, selectable per game.
+- **Sound:** ADPCM effects on the APU's hardware voices, Ogg Vorbis music, selectable per game.
 - **Memory:** fits in 64 MB. Textures are compressed to DXT at build time.
 - **Network:** LAN play over XODK's sockets, compatible with OpenArena 0.8.8, and Xbox Live play over XODK's Live:
-  sign-in, matchmaking, friends and invitations.
+  sign-in, matchmaking, friends, invitations and messages.
 
 ## Building
 
@@ -120,7 +125,7 @@ make assets disc
 
 Needs:
 
-- **XODK v0.1.16-BETA.** The first build downloads it into `third_party/xodk_sdk` and verifies its SHA-256. Use
+- **XODK v0.1.16.** The first build downloads it into `third_party/xodk_sdk` and verifies its SHA-256. Use
   `make XODK_ZIP=FILE` for a local copy, or set `XODK_SDK` to another SDK.
 - **OpenArena 0.8.8's `baseoa` folder** from [openarena.ws](https://openarena.ws), in `third_party/openarena/baseoa`
   or wherever `OA_DATA` points. Not included in this repository.

@@ -15,16 +15,20 @@ Here that work is done once, on the PC:
   gloss in the alpha, DXT5. The renderer lights the world's surfaces per pixel with them (tr_nv2a.c);
 - DDS and Ogg files are stored in the archives, not deflated: they do not shrink, and a seek in a deflated entry
   inflates it again from its start (the music's decoder seeks to the end of its file when it opens it);
+- every WAV file becomes Xbox ADPCM (XODK's adpcm_encoder), which the console's sound chip plays as it is: 28% of the
+  size in the file and in memory. A sound that the code or a map loops is encoded with --loop, which adds no silence
+  at the loop point. Music stays as it is: the software mixer streams it;
 - a player model's icon pictures stay beside their DDS files, because the game's code looks for them by name;
 - everything else is copied as it is.
 
-usage: make_assets.py --compressor PATH/texture_compressor [--jobs N] IN_FOLDER OUT_FOLDER
+usage: make_assets.py --compressor PATH/texture_compressor --adpcm PATH/adpcm_encoder [--jobs N] IN_FOLDER OUT_FOLDER
 """
 
 import argparse
 import multiprocessing
 import os
 import re
+import struct
 import subprocess
 import sys
 import tempfile
@@ -39,6 +43,12 @@ SOUND_RATE = 22050  # the console mixes at 22 kHz (s_sdlSpeed): sounds at that r
 # larger picture has gentler ones for the same relief.
 BUMP_STRENGTH = 6.0
 NORMAL_MAP_FOLDER = "normalmaps/"
+# The sounds the game's code loops (code/openarena: trap_S_AddLoopingSound's and s.loopSound's); the maps' own are read
+# from their entities (looping_sounds).
+LOOPING_SOUNDS = {"sound/" + name + ".wav" for name in (
+    "items/flight", "player/fry", "weapons/weapon_hover", "weapons/bfg/bfg_hum", "weapons/grapple/grappull",
+    "weapons/lightning/lg_hum", "weapons/melee/fsthum", "weapons/melee/fstrun", "weapons/plasma/lasfly",
+    "weapons/proxmine/wstbtick", "weapons/railgun/rg_hum", "weapons/rocket/rockfly", "weapons/vulcan/wvulfire")}
 
 
 def next_power_of_two(value):
@@ -156,6 +166,46 @@ def convert_sound(data):
     return output.getvalue()
 
 
+def looping_sounds(folder, archives):
+    """LOOPING_SOUNDS and the sounds the maps loop: a target_speaker's with LOOPED_ON or LOOPED_OFF, a mover's noise."""
+    names = set(LOOPING_SOUNDS)
+    for name in archives:
+        with zipfile.ZipFile(os.path.join(folder, name)) as archive:
+            for entry in archive.infolist():
+                if not entry.filename.lower().endswith(".bsp"):
+                    continue
+                data = archive.read(entry)
+                offset, length = struct.unpack_from("<II", data, 8)
+                for entity in re.findall(r"\{[^}]*\}", data[offset:offset + length].decode("latin-1")):
+                    keys = {key.lower(): value for key, value in re.findall(r'"([^"]*)"\s+"([^"]*)"', entity)}
+                    speaker = keys.get("classname", "").lower() == "target_speaker"
+                    if "noise" not in keys or (speaker and not int(keys.get("spawnflags") or 0) & 3):
+                        continue
+                    sound = keys["noise"].lower().replace("\\", "/").lstrip("/")
+                    names.add(sound if sound.endswith(".wav") else sound + ".wav")
+    return names
+
+
+def encode_sound(job):
+    """(path in the archive, the WAV file's bytes) -> (path, bytes, whether encoded): Xbox ADPCM, or 16-bit PCM for
+    music and for what the encoder refuses."""
+    encoder, path, data, looping = job
+    data = convert_sound(data) or data
+    if not path.lower().startswith("sound/"):
+        return path, data, False
+    with tempfile.TemporaryDirectory() as folder:
+        source, target = os.path.join(folder, "in.wav"), os.path.join(folder, "out.wav")
+        with open(source, "wb") as file:
+            file.write(data)
+        result = subprocess.run([encoder] + (["--loop"] if looping else []) + [source, target], stdout=subprocess.DEVNULL,
+                                stderr=subprocess.PIPE, text=True)
+        if result.returncode != 0:
+            print("  kept %s (%s)" % (path, result.stderr.strip()))
+            return path, data, False
+        with open(target, "rb") as file:
+            return path, file.read(), True
+
+
 def is_looked_for_by_name(path):
     """Whether the game's code asks for the picture file itself: it lists a player model's icon_*.tga files to find
     the model's skins, and takes a model for missing without its icon. Those stay beside their DDS files (they are
@@ -164,12 +214,15 @@ def is_looked_for_by_name(path):
     return lower.startswith("models/players/") and os.path.basename(lower).startswith("icon_")
 
 
-def convert_archive(compressor, source, target, pool):
+def convert_archive(compressor, encoder, looping, source, target, pool):
     with zipfile.ZipFile(source) as archive:
         entries = archive.infolist()
         pictures = [entry for entry in entries if entry.filename.lower().endswith(PICTURE_EXTENSIONS) and entry.file_size > 0]
         converted = dict(pool.imap_unordered(convert_picture, ((compressor, entry.filename, archive.read(entry)) for entry in pictures),
                                              chunksize=8))
+        sounds = {path: (data, encoded) for path, data, encoded in pool.imap_unordered(encode_sound, (
+            (encoder, entry.filename, archive.read(entry), entry.filename.lower() in looping)
+            for entry in entries if entry.filename.lower().endswith(".wav") and entry.file_size > 0), chunksize=8)}
         kept = 0
         written = set()
         with zipfile.ZipFile(target, "w") as output:
@@ -189,10 +242,10 @@ def convert_archive(compressor, source, target, pool):
                 information = zipfile.ZipInfo(entry.filename, entry.date_time)
                 information.external_attr = entry.external_attr
                 data = archive.read(entry)
-                if entry.filename.lower().endswith(".wav"):
-                    data = convert_sound(data) or data
+                if entry.filename in sounds:
+                    data = sounds[entry.filename][0]
                 output.writestr(information, data, zipfile.ZIP_STORED if stored else zipfile.ZIP_DEFLATED)
-    return len(pictures) - kept, kept
+    return len(pictures) - kept, kept, sum(encoded for _, encoded in sounds.values())
 
 
 NUMBER_NAMES = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "minus"]
@@ -401,6 +454,7 @@ def make_intro(compressor, data, output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--compressor", required=True, help="XODK's texture_compressor")
+    parser.add_argument("--adpcm", required=True, help="XODK's adpcm_encoder")
     parser.add_argument("--jobs", type=int, default=os.cpu_count())
     parser.add_argument("input")
     parser.add_argument("output")
@@ -409,14 +463,15 @@ def main():
     archives = sorted(name for name in os.listdir(arguments.input) if name.lower().endswith(".pk3"))
     if not archives:
         sys.exit("%s has no pk3 files" % arguments.input)
+    looping = looping_sounds(arguments.input, archives)
     with multiprocessing.Pool(arguments.jobs) as pool:
         for name in archives:
             source = os.path.join(arguments.input, name)
             target = os.path.join(arguments.output, name)
-            done, kept = convert_archive(arguments.compressor, source, target + ".part", pool)
+            done, kept, encoded = convert_archive(arguments.compressor, arguments.adpcm, looping, source, target + ".part", pool)
             os.replace(target + ".part", target)
-            print("%s: %d pictures as DDS, %d kept as they were, %.1f MB -> %.1f MB" %
-                  (name, done, kept, os.path.getsize(source) / 1e6, os.path.getsize(target) / 1e6))
+            print("%s: %d pictures as DDS, %d kept as they were, %d sounds as ADPCM, %.1f MB -> %.1f MB" %
+                  (name, done, kept, encoded, os.path.getsize(source) / 1e6, os.path.getsize(target) / 1e6))
     make_number_atlas(arguments.compressor, arguments.output)
     make_logo(arguments.compressor, arguments.output)
     make_intro(arguments.compressor, arguments.input, arguments.output)

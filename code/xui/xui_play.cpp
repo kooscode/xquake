@@ -466,14 +466,21 @@ void InGameScreen::Enter()
 	}
 	if (xe_ServerRunning() && CountPlayers() < MAX_BOTS + 1)
 		add(ADD_BOT, "ADD A BOT");
-	if (xbl::InSession())
-		add(INVITE, "INVITE FRIENDS");
+	int friendsItem = -1;
+	if (xbl::GetState() == xbl::State::SIGNED_IN) {
+		friendsItem = static_cast<int>(items.size());
+		int waiting = xbl::Waiting();
+		add(FRIENDS, waiting ? ("FRIENDS  " + std::to_string(waiting)).c_str() : "FRIENDS");
+	}
 	add(OPTIONS, "OPTIONS");
 	if (xe_ServerRunning())
 		add(RESTART, "RESTART");
 	add(LEAVE, "LEAVE GAME");
 	if (menu.selected >= static_cast<int>(items.size()))
 		menu.selected = 0;
+	// START just after a message or an invitation came: straight to where it is answered
+	if (friendsItem >= 0 && xbl::RecentArrival() != xbl::Arrival::NONE)
+		menu.selected = friendsItem;
 }
 
 void InGameScreen::Draw()
@@ -565,7 +572,7 @@ void InGameScreen::Press(Button button, bool repeat)
 		CloseMenus();
 		return;
 	}
-	case INVITE: Push(ScreenId::LIVE_FRIENDS); return;
+	case FRIENDS: Push(ScreenId::LIVE_FRIENDS); return;
 	case OPTIONS: Push(ScreenId::OPTIONS); return;
 	case RESTART: question.Ask("RESTART THE GAME?", "EVERY SCORE GOES BACK TO 0", IG_RESTART); return;
 	case LEAVE: question.Ask("LEAVE THE GAME?", "BACK TO THE MAIN MENU", IG_LEAVE); return;
